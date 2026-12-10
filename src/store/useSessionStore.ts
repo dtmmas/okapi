@@ -11,6 +11,7 @@ type SessionState = {
   login: (email: string, password: string) => Promise<void>;
   hydrate: () => Promise<void>;
   refreshSnapshot: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   logout: () => void;
 };
 
@@ -27,8 +28,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       const data = await loginRequest(email, password);
       localStorage.setItem(authTokenKey, data.accessToken);
       let snapshot: RestaurantSnapshot;
+      let sessionUser = data.user;
       try {
-        snapshot = await getBootstrapSnapshot();
+        [sessionUser, snapshot] = await Promise.all([getCurrentUser(), getBootstrapSnapshot()]);
       } catch (bootstrapError) {
         localStorage.removeItem(authTokenKey);
         const detail =
@@ -39,7 +41,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       }
       set({
         token: data.accessToken,
-        user: data.user,
+        user: sessionUser,
         snapshot,
         loading: false,
       });
@@ -77,6 +79,14 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
     const snapshot = await getBootstrapSnapshot();
     set({ snapshot });
+  },
+  async refreshUser() {
+    if (!get().token) {
+      return;
+    }
+
+    const user = await getCurrentUser();
+    set({ user });
   },
   logout() {
     localStorage.removeItem(authTokenKey);

@@ -8,7 +8,7 @@ import { TableCapacity } from '@/components/TableCapacity';
 import { TableCardMark } from '@/components/TableCardMark';
 import { getAreaIcon } from '@/lib/area-icons';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
-import { hasPosTableOrderPermission } from '@/lib/user-permissions';
+import { canCashierChooseTableOrder } from '@/lib/user-permissions';
 import { releaseCounterTable } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
 
@@ -17,6 +17,7 @@ export default function CashierTablesPage() {
   const snapshot = useSessionStore((state) => state.snapshot);
   const user = useSessionStore((state) => state.user);
   const refreshSnapshot = useSessionStore((state) => state.refreshSnapshot);
+  const refreshUser = useSessionStore((state) => state.refreshUser);
   const logout = useSessionStore((state) => state.logout);
 
   const tables = snapshot?.tables ?? [];
@@ -29,11 +30,12 @@ export default function CashierTablesPage() {
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [newOrderOpen, setNewOrderOpen] = useState(false);
   const canCounterOrder = Boolean(user?.permissions.includes('CASH_MANAGE'));
-  const canTableOrder = hasPosTableOrderPermission(user?.permissions ?? []);
+  const canTableOrder = canCashierChooseTableOrder(user?.permissions ?? []);
 
   useEffect(() => {
     void refreshSnapshot();
-  }, [refreshSnapshot]);
+    void refreshUser();
+  }, [refreshSnapshot, refreshUser]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {

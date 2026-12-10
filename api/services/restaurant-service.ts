@@ -195,7 +195,12 @@ async function resolvePermissions(tenantId: number, role: AuthUser['role'], mode
   const permissionMode = mode === 'CUSTOM' ? 'CUSTOM' : 'ROLE';
   const customPermissions = permissionMode === 'CUSTOM' ? parseCustomPermissions(permissionsJson) : [];
   const roleProfiles = await getTenantRoleProfilesMap(tenantId);
-  const permissions = permissionMode === 'CUSTOM' ? customPermissions : [...(roleProfiles.get(role)?.permissions ?? defaultRoleProfiles[role].permissions)];
+  const rolePermissions = [...(roleProfiles.get(role)?.permissions ?? defaultRoleProfiles[role].permissions)];
+  // Los permisos personalizados se combinan con los del rol (no los reemplazan).
+  const permissions =
+    permissionMode === 'CUSTOM'
+      ? normalizePermissions([...rolePermissions, ...customPermissions])
+      : normalizePermissions(rolePermissions);
   return { permissionMode, permissions, customPermissions } as const;
 }
 

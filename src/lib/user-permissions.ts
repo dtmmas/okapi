@@ -4,6 +4,11 @@ export function hasPosTableOrderPermission(permissions: PermissionCode[]) {
   return permissions.includes('POS_USE') || permissions.includes('POS_TABLE_ORDER');
 }
 
+/** Cobro en mostrador vs ir a mesa: solo el permiso explícito de cajero en salón. */
+export function canCashierChooseTableOrder(permissions: PermissionCode[]) {
+  return permissions.includes('POS_TABLE_ORDER');
+}
+
 export function canAccessPosRoutes(permissions: PermissionCode[]) {
   return hasPosTableOrderPermission(permissions);
 }

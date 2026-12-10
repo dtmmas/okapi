@@ -3,27 +3,15 @@ import { Panel } from '@/components/Panel';
 import { StatusBadge } from '@/components/StatusBadge';
 import { createUser, deleteUser, getRolesConfiguration, listUsers, suggestUserEmail, updateUser, updateUserPassword } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
-import type { RoleProfileSummary, UserSummary } from '@/types/restaurant';
+import type { PermissionCatalogItem, RoleProfileSummary, UserSummary } from '@/types/restaurant';
 
 const PROTECTED_ADMIN_EMAIL = 'admin@restaurante.gt';
-
-const permissionOptions = [
-  { code: 'DASHBOARD_VIEW', label: 'Panel' },
-  { code: 'POS_USE', label: 'Punto de venta' },
-  { code: 'TABLES_MANAGE', label: 'Mesas' },
-  { code: 'KITCHEN_UPDATE', label: 'Comandas' },
-  { code: 'CASH_MANAGE', label: 'Caja' },
-  { code: 'INVENTORY_MANAGE', label: 'Inventario' },
-  { code: 'CUSTOMERS_MANAGE', label: 'Clientes' },
-  { code: 'DELIVERY_MANAGE', label: 'Reparto' },
-  { code: 'REPORTS_VIEW', label: 'Reportes' },
-  { code: 'SETTINGS_MANAGE', label: 'Configuración' },
-] as const;
 
 export default function UsersPage() {
   const snapshot = useSessionStore((state) => state.snapshot);
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [profiles, setProfiles] = useState<RoleProfileSummary[]>([]);
+  const [permissionCatalog, setPermissionCatalog] = useState<PermissionCatalogItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,6 +61,16 @@ export default function UsersPage() {
     return users.slice().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [users]);
 
+  const permissionOptions = useMemo(
+    () =>
+      permissionCatalog
+        .filter((item) => item.code !== 'KIOSK_ONLY')
+        .slice()
+        .sort((left, right) => left.categoryOrder - right.categoryOrder || left.itemOrder - right.itemOrder)
+        .map((item) => ({ code: item.code, label: item.label })),
+    [permissionCatalog],
+  );
+
   async function refresh() {
     setLoading(true);
     setError(null);
@@ -80,6 +78,7 @@ export default function UsersPage() {
       const [data, config] = await Promise.all([listUsers(), getRolesConfiguration()]);
       setUsers(data);
       setProfiles(config.roles);
+      setPermissionCatalog(config.permissionCatalog);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No fue posible cargar usuarios.');
     } finally {
@@ -406,30 +405,37 @@ export default function UsersPage() {
                   />
                 </label>
                 {permissionMode === 'CUSTOM' ? (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {permissionOptions.map((option) => {
-                      const checked = customPermissions.includes(option.code);
-                      return (
-                        <label key={option.code} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(event) => {
-                              setCustomPermissions((current) => {
-                                if (event.target.checked) {
-                                  return [...new Set([...current, option.code])];
-                                }
-                                return current.filter((value) => value !== option.code);
-                              });
-                            }}
-                          />
-                          <span className="text-sm text-slate-700 dark:text-zinc-200">{option.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  <>
+                    <p className="text-sm text-slate-500 dark:text-zinc-500">
+                      Los permisos marcados se suman a los del rol. Los cambios en Roles (por ejemplo &quot;Tomar pedido en mesa&quot;) también aplican.
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {permissionOptions.map((option) => {
+                        const checked = customPermissions.includes(option.code);
+                        return (
+                          <label key={option.code} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) => {
+                                setCustomPermissions((current) => {
+                                  if (event.target.checked) {
+                                    return [...new Set([...current, option.code])];
+                                  }
+                                  return current.filter((value) => value !== option.code);
+                                });
+                              }}
+                            />
+                            <span className="text-sm text-slate-700 dark:text-zinc-200">{option.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </>
                 ) : (
-                  <p className="text-sm text-slate-500 dark:text-zinc-500">Usa los permisos del rol seleccionado.</p>
+                  <p className="text-sm text-slate-500 dark:text-zinc-500">
+                    Usa solo los permisos del rol seleccionado (Roles). Si activas el permiso &quot;Tomar pedido en mesa&quot; en el rol Cajero, el cajero lo hereda aquí.
+                  </p>
                 )}
               </div>
             </div>
@@ -529,30 +535,37 @@ export default function UsersPage() {
                   />
                 </label>
                 {permissionMode === 'CUSTOM' ? (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {permissionOptions.map((option) => {
-                      const checked = customPermissions.includes(option.code);
-                      return (
-                        <label key={option.code} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(event) => {
-                              setCustomPermissions((current) => {
-                                if (event.target.checked) {
-                                  return [...new Set([...current, option.code])];
-                                }
-                                return current.filter((value) => value !== option.code);
-                              });
-                            }}
-                          />
-                          <span className="text-sm text-slate-700 dark:text-zinc-200">{option.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  <>
+                    <p className="text-sm text-slate-500 dark:text-zinc-500">
+                      Los permisos marcados se suman a los del rol. Los cambios en Roles (por ejemplo &quot;Tomar pedido en mesa&quot;) también aplican.
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {permissionOptions.map((option) => {
+                        const checked = customPermissions.includes(option.code);
+                        return (
+                          <label key={option.code} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) => {
+                                setCustomPermissions((current) => {
+                                  if (event.target.checked) {
+                                    return [...new Set([...current, option.code])];
+                                  }
+                                  return current.filter((value) => value !== option.code);
+                                });
+                              }}
+                            />
+                            <span className="text-sm text-slate-700 dark:text-zinc-200">{option.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </>
                 ) : (
-                  <p className="text-sm text-slate-500 dark:text-zinc-500">Usa los permisos del rol seleccionado.</p>
+                  <p className="text-sm text-slate-500 dark:text-zinc-500">
+                    Usa solo los permisos del rol seleccionado (Roles). Si activas &quot;Tomar pedido en mesa&quot; en el rol Cajero, el cajero lo hereda.
+                  </p>
                 )}
               </div>
             </div>
