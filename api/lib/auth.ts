@@ -108,3 +108,32 @@ export function requirePermissions(permissions: PermissionCode[], allowKiosk = f
     return next();
   };
 }
+
+export function requireAnyPermission(permissions: PermissionCode[]) {
+  return (req: ApiRequest, res: Response, next: NextFunction) => {
+    const currentPermissions = req.authUser?.permissions ?? [];
+    const hasAccess = currentPermissions.includes('KIOSK_ONLY')
+      ? false
+      : permissions.some((permission) => currentPermissions.includes(permission));
+
+    if (!hasAccess) {
+      return res.status(403).json({ success: false, message: 'No tienes permisos para esta accion.' });
+    }
+
+    return next();
+  };
+}
+
+export function requireCreateOrderAccess(req: ApiRequest, res: Response, next: NextFunction) {
+  const currentPermissions = req.authUser?.permissions ?? [];
+  const hasAccess =
+    currentPermissions.includes('KIOSK_ONLY') ||
+    currentPermissions.includes('POS_USE') ||
+    currentPermissions.includes('POS_TABLE_ORDER');
+
+  if (!hasAccess) {
+    return res.status(403).json({ success: false, message: 'No tienes permisos para esta accion.' });
+  }
+
+  return next();
+}

@@ -1,4 +1,4 @@
-import { RotateCw } from 'lucide-react';
+import { Banknote, RotateCw, UtensilsCrossed, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppIcon } from '@/components/AppIcon';
@@ -8,6 +8,7 @@ import { TableCapacity } from '@/components/TableCapacity';
 import { TableCardMark } from '@/components/TableCardMark';
 import { getAreaIcon } from '@/lib/area-icons';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
+import { hasPosTableOrderPermission } from '@/lib/user-permissions';
 import { releaseCounterTable } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
 
@@ -26,6 +27,9 @@ export default function CashierTablesPage() {
   const [activeArea, setActiveArea] = useState<string>('');
   const [notice, setNotice] = useState<string | null>(null);
   const [releaseError, setReleaseError] = useState<string | null>(null);
+  const [newOrderOpen, setNewOrderOpen] = useState(false);
+  const canCounterOrder = Boolean(user?.permissions.includes('CASH_MANAGE'));
+  const canTableOrder = hasPosTableOrderPermission(user?.permissions ?? []);
 
   useEffect(() => {
     void refreshSnapshot();
@@ -99,6 +103,18 @@ export default function CashierTablesPage() {
     [snapshot?.unassignedCounterOrders, user?.branchId],
   );
 
+  function handleNewOrderClick() {
+    if (canCounterOrder && canTableOrder) {
+      setNewOrderOpen(true);
+      return;
+    }
+    if (canTableOrder) {
+      navigate('/pos/mesas');
+      return;
+    }
+    navigate('/cashier/mostrador');
+  }
+
   async function releaseTable(tableId: number, tableCode: string) {
     if (!window.confirm(`¿El cliente de la mesa ${tableCode} se retiró? La mesa se cierra y queda registrado a tu nombre.`)) return;
     setReleaseError(null);
@@ -135,7 +151,7 @@ export default function CashierTablesPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => navigate('/cashier/mostrador')}
+              onClick={handleNewOrderClick}
               className="inline-flex h-11 items-center gap-2 rounded-2xl border border-amber-300/40 bg-amber-300 px-4 text-sm font-semibold text-zinc-950 sm:h-12 lg:h-14 lg:px-5"
             >
               Nuevo pedido
@@ -313,6 +329,55 @@ export default function CashierTablesPage() {
           })}
         </div>
       </main>
+
+      {newOrderOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-4 py-6">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-xl dark:border-white/10 dark:bg-[#0b0b10]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs uppercase tracking-[0.28em] text-slate-500 dark:text-zinc-500">Nuevo pedido</p>
+                <h2 className="mt-1 font-display text-2xl text-slate-950 dark:text-white">¿Cómo tomarás el pedido?</h2>
+              </div>
+              <button type="button" onClick={() => setNewOrderOpen(false)} className="h-9 w-9 rounded-xl border text-slate-600 dark:border-white/10 dark:text-zinc-300">
+                <AppIcon icon={X} className="mx-auto h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">Elige si cobras en mostrador o vas a la mesa del cliente.</p>
+            <div className="mt-4 grid gap-3">
+              {canCounterOrder ? (
+                <button
+                  type="button"
+                  onClick={() => { setNewOrderOpen(false); navigate('/cashier/mostrador'); }}
+                  className="flex items-center gap-3 rounded-2xl border border-amber-300/40 bg-amber-300/15 px-4 py-3 text-left"
+                >
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-amber-400/30 bg-white dark:bg-black/20">
+                    <AppIcon icon={Banknote} className="h-5 w-5 text-amber-800 dark:text-amber-200" />
+                  </span>
+                  <span>
+                    <span className="block font-semibold text-slate-950 dark:text-white">Pago en caja (mostrador)</span>
+                    <span className="mt-0.5 block text-sm text-slate-600 dark:text-zinc-400">Toma el pedido, cobra y después envía la comanda.</span>
+                  </span>
+                </button>
+              ) : null}
+              {canTableOrder ? (
+                <button
+                  type="button"
+                  onClick={() => { setNewOrderOpen(false); navigate('/pos/mesas'); }}
+                  className="flex items-center gap-3 rounded-2xl border border-violet-300/40 bg-violet-500/10 px-4 py-3 text-left"
+                >
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-violet-400/30 bg-white dark:bg-black/20">
+                    <AppIcon icon={UtensilsCrossed} className="h-5 w-5 text-violet-800 dark:text-violet-200" />
+                  </span>
+                  <span>
+                    <span className="block font-semibold text-slate-950 dark:text-white">Pedido en mesa</span>
+                    <span className="mt-0.5 block text-sm text-slate-600 dark:text-zinc-400">Ve al cliente, toma el pedido y envía comandas como mesero.</span>
+                  </span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

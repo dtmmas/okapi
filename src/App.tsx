@@ -28,6 +28,7 @@ import ReportsPage from '@/pages/ReportsPage';
 import SettingsPage from '@/pages/SettingsPage';
 import BranchesPage from '@/pages/BranchesPage';
 import { getPostLoginPath } from '@/lib/session-routing';
+import { canAccessPosRoutes, needsOpenCashShiftForPos } from '@/lib/user-permissions';
 import type { MenuCategory } from '@/types/restaurant';
 
 const pageTitles: Record<string, { title: string; description: string }> = {
@@ -223,7 +224,11 @@ function FullscreenLayout() {
     return location.pathname === '/kiosk' ? <Outlet /> : <Navigate to="/kiosk" replace />;
   }
 
-  if ((location.pathname.startsWith('/pos') || location.pathname.startsWith('/kiosk')) && user.role === 'WAITER' && !snapshot.cashShift?.isOpen) {
+  if (
+    (location.pathname.startsWith('/pos') || location.pathname.startsWith('/kiosk')) &&
+    needsOpenCashShiftForPos(user.permissions, user.role) &&
+    !snapshot.cashShift?.isOpen
+  ) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900 dark:bg-[#07070a] dark:text-white">
         <div className="w-full max-w-xl rounded-[28px] border border-slate-200/80 bg-white/90 p-8 text-center shadow-[0_24px_80px_rgba(15,23,42,0.12)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.03] dark:shadow-[0_24px_80px_rgba(0,0,0,0.22)]">
@@ -255,7 +260,11 @@ function FullscreenLayout() {
     );
   }
 
-  if ((location.pathname.startsWith('/pos') || location.pathname.startsWith('/kiosk')) && !user.permissions.includes('POS_USE')) {
+  if (location.pathname.startsWith('/pos') && !canAccessPosRoutes(user.permissions)) {
+    return <Navigate to={getPostLoginPath(user)} replace />;
+  }
+
+  if (location.pathname.startsWith('/kiosk') && !user.permissions.includes('KIOSK_ONLY') && !user.permissions.includes('POS_USE')) {
     return <Navigate to={getPostLoginPath(user)} replace />;
   }
 

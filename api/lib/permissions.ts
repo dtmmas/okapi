@@ -49,6 +49,15 @@ export const permissionCatalog: PermissionCatalogItem[] = [
     itemOrder: 1,
   },
   {
+    code: 'POS_TABLE_ORDER',
+    label: 'Tomar pedido en mesa',
+    description: 'Permite al cajero tomar pedidos en el salón (ir a la mesa del cliente) además del mostrador.',
+    category: 'CAJA',
+    categoryLabel: 'Caja y cobro',
+    categoryOrder: 3,
+    itemOrder: 2,
+  },
+  {
     code: 'CUSTOMERS_MANAGE',
     label: 'Clientes',
     description: 'Permite consultar, crear y editar clientes.',

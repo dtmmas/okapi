@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ChefHat, CreditCard, LogOut, Pencil, ReceiptText, Salad, SendHorizontal, UserRound, UtensilsCrossed, WalletCards, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChefHat, CreditCard, LogOut, Pencil, ReceiptText, Salad, SendHorizontal, UserRound, UtensilsCrossed, Wallet, WalletCards, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppIcon } from '@/components/AppIcon';
@@ -9,6 +9,7 @@ import { printReceipt } from '@/lib/printing/print-service';
 import { buildCustomerDisplayFromCartLines, useSunmiCustomerDisplaySync } from '@/lib/sunmi/customer-display';
 import { receiptItemNote } from '@/lib/printing/receipt-builders';
 import { StatusBadge } from '@/components/StatusBadge';
+import { canReturnToCashierFromPos } from '@/lib/user-permissions';
 import { isMenuSectionVisibleInPos } from '@/lib/menu-sections';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
 import { createOrUpdateOrder, moveTableAccount, requestOrderBill } from '@/services/api';
@@ -91,6 +92,8 @@ function productSupportsModifiers(product: { name: string; isPrepared: boolean; 
 export default function PosMenuPage() {
   const navigate = useNavigate();
   const user = useSessionStore((state) => state.user);
+  const showReturnToCashier = user ? canReturnToCashierFromPos(user.permissions) : false;
+  const canMoveTable = Boolean(user?.permissions.includes('TABLES_MANAGE'));
   const logout = useSessionStore((state) => state.logout);
   const snapshot = useSessionStore((state) => state.snapshot);
   const refreshSnapshot = useSessionStore((state) => state.refreshSnapshot);
@@ -710,6 +713,16 @@ export default function PosMenuPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <AdminPanelBackButton />
+            {showReturnToCashier ? (
+              <button
+                type="button"
+                onClick={() => navigate('/cashier/mesas')}
+                className="inline-flex h-11 items-center gap-2 rounded-2xl border border-amber-300/30 bg-amber-300/10 px-4 text-sm font-semibold text-amber-900 transition hover:bg-amber-300/15 dark:text-white sm:h-12 sm:text-base lg:h-14 lg:px-5 lg:text-lg"
+              >
+                <AppIcon icon={Wallet} className="h-4 w-4" />
+                Volver a caja
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => navigate('/pos/mesas')}
@@ -1020,7 +1033,7 @@ export default function PosMenuPage() {
             </button>
           </section>
 
-          {activeOrder && destinationTables.length ? (
+          {canMoveTable && activeOrder && destinationTables.length ? (
             <section className="shrink-0 rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.03] dark:shadow-none">
               <p className="text-xs uppercase tracking-[0.35em] text-slate-500 dark:text-zinc-500">Mover cuenta</p>
               <div className="mt-3 space-y-2">

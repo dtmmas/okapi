@@ -5,7 +5,7 @@ import multer from 'multer';
 import { Router } from 'express';
 import { z } from 'zod';
 import { layouts } from '../lib/station-groups.js';
-import { requireAuth, requireAuthJwt, requirePermissions, type ApiRequest } from '../lib/auth.js';
+import { requireAuth, requireAuthJwt, requireAnyPermission, requireCreateOrderAccess, requirePermissions, type ApiRequest } from '../lib/auth.js';
 import { buildMenuUploadUrl, menuUploadsDir } from '../lib/uploads.js';
 import {
   adjustInventoryStockForUser,
@@ -97,6 +97,7 @@ const roleCodeValues = ['ADMIN', 'SUPERVISOR', 'CASHIER', 'WAITER', 'KITCHEN', '
 const permissionCodeValues = [
   'DASHBOARD_VIEW',
   'POS_USE',
+  'POS_TABLE_ORDER',
   'TABLES_MANAGE',
   'KITCHEN_UPDATE',
   'CASH_MANAGE',
@@ -601,7 +602,7 @@ router.post('/tables/:tableId/release-counter', requireAuth, async (req: ApiRequ
   }
 });
 
-router.post('/orders/:orderId/request-bill', requireAuth, requirePermissions(['POS_USE']), async (req: ApiRequest, res) => {
+router.post('/orders/:orderId/request-bill', requireAuth, requireAnyPermission(['POS_USE', 'POS_TABLE_ORDER']), async (req: ApiRequest, res) => {
   try {
     const orderId = Number(req.params.orderId);
     if (!orderId) {
@@ -1920,7 +1921,7 @@ router.patch('/users/:id/password', requireAuth, requirePermissions(['SETTINGS_M
   }
 });
 
-router.post('/orders', requireAuth, requirePermissions(['POS_USE'], true), async (req: ApiRequest, res) => {
+router.post('/orders', requireAuth, requireCreateOrderAccess, async (req: ApiRequest, res) => {
   try {
     if (req.authUser.permissions.includes('KIOSK_ONLY')) {
       const payload = z.object({

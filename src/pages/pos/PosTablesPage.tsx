@@ -1,4 +1,4 @@
-import { LogOut } from 'lucide-react';
+import { LogOut, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppIcon } from '@/components/AppIcon';
@@ -10,6 +10,7 @@ import { TableCardMark } from '@/components/TableCardMark';
 import { TableStatusControl } from '@/components/TableReservationDetails';
 import { useTableRefresh } from '@/hooks/useTableRefresh';
 import { getAreaIcon } from '@/lib/area-icons';
+import { canReturnToCashierFromPos } from '@/lib/user-permissions';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
 import { releaseCounterTable } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
@@ -17,6 +18,8 @@ import { usePosWizardStore } from '@/store/usePosWizardStore';
 
 export default function PosTablesPage() {
   const navigate = useNavigate();
+  const user = useSessionStore((state) => state.user);
+  const showReturnToCashier = user ? canReturnToCashierFromPos(user.permissions) : false;
   const logout = useSessionStore((state) => state.logout);
   const tables = useSessionStore((state) => state.snapshot?.tables ?? []);
   const tableAreas = useSessionStore((state) => state.snapshot?.tableAreas ?? []);
@@ -111,6 +114,16 @@ export default function PosTablesPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <AdminPanelBackButton />
+            {showReturnToCashier ? (
+              <button
+                type="button"
+                onClick={() => navigate('/cashier/mesas')}
+                className="inline-flex h-11 items-center gap-2 rounded-2xl border border-amber-300/30 bg-amber-300/10 px-4 text-sm font-semibold text-amber-900 transition hover:bg-amber-300/15 dark:text-white sm:h-12 sm:text-base lg:h-14 lg:px-5 lg:text-lg"
+              >
+                <AppIcon icon={Wallet} className="h-4 w-4" />
+                Volver a caja
+              </button>
+            ) : null}
             <ActiveUserLabel height="h-11 sm:h-12 lg:h-14" />
             <button
               type="button"

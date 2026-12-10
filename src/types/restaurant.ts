@@ -13,6 +13,7 @@ export type PermissionCode =
   | 'KIOSK_ONLY'
   | 'DASHBOARD_VIEW'
   | 'POS_USE'
+  | 'POS_TABLE_ORDER'
   | 'TABLES_MANAGE'
   | 'KITCHEN_UPDATE'
   | 'CASH_MANAGE'

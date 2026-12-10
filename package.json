@@ -16,6 +16,7 @@
     "prisma:push": "prisma db push",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
+    "auth:reset-demo": "tsx scripts/reset-demo-passwords.ts",
     "migrate:emails": "tsx scripts/migrate-emails-to-gt.ts"
   },
   "dependencies": {
