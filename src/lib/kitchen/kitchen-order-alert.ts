@@ -1,5 +1,10 @@
 import { playNewKitchenOrderChime } from '@/lib/kitchen/kitchen-order-sound';
-import { speakNewKitchenOrderAnnouncement } from '@/lib/kitchen/kitchen-order-voice';
+import {
+  kitchenAnnouncementForStation,
+  sortStationsForAnnouncement,
+  speakNewKitchenOrderAnnouncement,
+} from '@/lib/kitchen/kitchen-order-voice';
+import type { KitchenOrder } from '@/types/restaurant';
 
 export type KitchenAlertStyle = 'chime' | 'voice' | 'both';
 
@@ -20,9 +25,20 @@ export function writeKitchenAlertStyle(style: KitchenAlertStyle) {
   window.localStorage.setItem(STYLE_STORAGE_KEY, style);
 }
 
-export async function playKitchenOrderAlert(style: KitchenAlertStyle = readKitchenAlertStyle()) {
+export async function playKitchenOrderAlert(
+  style: KitchenAlertStyle = readKitchenAlertStyle(),
+  stations?: KitchenOrder['station'][],
+) {
+  const orderedStations = sortStationsForAnnouncement(stations ?? []);
+
   if (style === 'voice' || style === 'both') {
-    await speakNewKitchenOrderAnnouncement();
+    if (orderedStations.length) {
+      for (const station of orderedStations) {
+        await speakNewKitchenOrderAnnouncement(kitchenAnnouncementForStation(station));
+      }
+    } else {
+      await speakNewKitchenOrderAnnouncement(kitchenAnnouncementForStation('KITCHEN'));
+    }
   }
   if (style === 'chime' || style === 'both') {
     await playNewKitchenOrderChime();

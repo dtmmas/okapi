@@ -143,7 +143,7 @@ export default function ComandasPage() {
             }}
             className="bg-transparent text-sm font-semibold text-slate-900 outline-none dark:text-white"
           >
-            <option value="voice">Voz: comanda nueva</option>
+            <option value="voice">Voz por área (cocina / barra / pastelería)</option>
             <option value="both">Voz + tono</option>
             <option value="chime">Solo tono</option>
           </select>

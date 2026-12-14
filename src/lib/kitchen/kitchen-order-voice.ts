@@ -1,4 +1,21 @@
-const ANNOUNCEMENT_TEXT = 'Comanda nueva';
+import type { KitchenOrder } from '@/types/restaurant';
+
+const STATION_ORDER: KitchenOrder['station'][] = ['KITCHEN', 'BAR', 'PASTRY'];
+
+export function kitchenAnnouncementForStation(station: KitchenOrder['station']) {
+  if (station === 'BAR') {
+    return 'Comanda nueva en barra';
+  }
+  if (station === 'PASTRY') {
+    return 'Comanda nueva en pastelería';
+  }
+  return 'Comanda nueva en cocina';
+}
+
+export function sortStationsForAnnouncement(stations: Iterable<KitchenOrder['station']>) {
+  const set = new Set(stations);
+  return STATION_ORDER.filter((station) => set.has(station));
+}
 
 export function isKitchenVoiceSupported() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -69,7 +86,8 @@ export function stopKitchenVoice() {
   window.speechSynthesis.cancel();
 }
 
-export async function speakNewKitchenOrderAnnouncement(text = ANNOUNCEMENT_TEXT) {
+export async function speakNewKitchenOrderAnnouncement(text?: string) {
+  const message = text ?? kitchenAnnouncementForStation('KITCHEN');
   if (!isKitchenVoiceSupported()) {
     return false;
   }
@@ -81,7 +99,7 @@ export async function speakNewKitchenOrderAnnouncement(text = ANNOUNCEMENT_TEXT)
     const synth = window.speechSynthesis;
     synth.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = voice?.lang ?? 'es-GT';
     if (voice) {
       utterance.voice = voice;

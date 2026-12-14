@@ -69,16 +69,21 @@ export function useKitchenOrderSoundAlerts(orders: KitchenOrder[], enabled: bool
       return;
     }
 
+    const newStations = new Set<KitchenOrder['station']>();
     let hasNew = false;
     for (const key of pendingKeys) {
       if (!seenRef.current.has(key)) {
         seenRef.current.add(key);
         hasNew = true;
+        const station = key.split(':')[0] as KitchenOrder['station'];
+        if (station === 'KITCHEN' || station === 'BAR' || station === 'PASTRY') {
+          newStations.add(station);
+        }
       }
     }
 
     if (hasNew) {
-      void playKitchenOrderAlert(alertStyle);
+      void playKitchenOrderAlert(alertStyle, [...newStations]);
     }
   }, [alertStyle, alertsReady, enabled, pendingSignature]);
 
@@ -86,7 +91,8 @@ export function useKitchenOrderSoundAlerts(orders: KitchenOrder[], enabled: bool
     await unlockKitchenSound();
     await unlockKitchenVoice();
     setAlertsReady(true);
-    await playKitchenOrderAlert(alertStyle);
+    const previewStations = [...new Set(orders.map((order) => order.station))];
+    await playKitchenOrderAlert(alertStyle, previewStations.length ? previewStations : ['KITCHEN']);
   }
 
   return { audioReady: alertsReady, unlockAudio, voiceSupported: isKitchenVoiceSupported() };
