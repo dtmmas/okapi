@@ -147,6 +147,9 @@ export default function ComandasPage() {
           Activar sonido
         </button>
       ) : null}
+      {soundEnabled ? (
+        <p className="w-full text-xs text-slate-500 dark:text-zinc-500">Sube el volumen del dispositivo al máximo para escuchar la alerta en cocina.</p>
+      ) : null}
     </div>
   );
 
