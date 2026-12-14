@@ -10,6 +10,11 @@ import {
   writeKitchenSoundEnabled,
 } from '@/hooks/useKitchenOrderSoundAlerts';
 import {
+  readKitchenRemindersEnabled,
+  useKitchenOrderReminders,
+  writeKitchenRemindersEnabled,
+} from '@/hooks/useKitchenOrderReminders';
+import {
   readKitchenAlertStyle,
   writeKitchenAlertStyle,
   type KitchenAlertStyle,
@@ -91,6 +96,7 @@ export default function ComandasPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(() => readKitchenSoundEnabled());
   const [alertStyle, setAlertStyle] = useState<KitchenAlertStyle>(() => readKitchenAlertStyle());
+  const [smartReminders, setSmartReminders] = useState(() => readKitchenRemindersEnabled());
   const isKds = location.pathname === '/kds';
 
   const stationFilter = useMemo(() => {
@@ -121,6 +127,13 @@ export default function ComandasPage() {
 
   const { audioReady, unlockAudio, voiceSupported } = useKitchenOrderSoundAlerts(filteredOrders, soundEnabled, alertStyle);
 
+  useKitchenOrderReminders({
+    orders: filteredOrders,
+    enabled: soundEnabled && smartReminders,
+    alertsReady: audioReady,
+    now,
+  });
+
   function toggleSound() {
     setSoundEnabled((current) => {
       const next = !current;
@@ -149,6 +162,25 @@ export default function ComandasPage() {
           </select>
         </label>
       ) : null}
+      {soundEnabled ? (
+        <button
+          type="button"
+          onClick={() => {
+            setSmartReminders((current) => {
+              const next = !current;
+              writeKitchenRemindersEnabled(next);
+              return next;
+            });
+          }}
+          className={`inline-flex h-10 items-center gap-2 rounded-2xl border px-3 text-sm font-semibold transition ${
+            smartReminders
+              ? 'border-violet-300/40 bg-violet-500/10 text-violet-900 dark:text-white'
+              : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300'
+          }`}
+        >
+          {smartReminders ? 'Asistente on' : 'Asistente off'}
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={toggleSound}
@@ -174,7 +206,7 @@ export default function ComandasPage() {
       {soundEnabled ? (
         <p className="w-full text-xs text-slate-500 dark:text-zinc-500">
           {voiceSupported
-            ? 'La voz usa el motor del dispositivo (español, tono femenino si está disponible). Sube el volumen al máximo.'
+            ? 'La voz usa el motor del dispositivo. El asistente avisa si falta iniciar (3 min), si tarda mucho en preparación (12 min) o si está lista sin entregar (8 min).'
             : 'Este navegador no tiene voz; usa Solo tono o abre en Chrome / tablet SUNMI.'}
         </p>
       ) : null}
@@ -237,12 +269,21 @@ export default function ComandasPage() {
 
   const cards = filteredOrders.length ? (
     filteredOrders.map((order) => {
-      const chronometer = order.status === 'PENDING' ? '00:00' : formatChronometer(now, order.startedAt);
+      const chronometer = formatChronometer(now, order.startedAt);
+      const waitMinutes = Math.floor((now - new Date(order.startedAt).getTime()) / 60000);
+      const needsStartReminder = order.status === 'PENDING' && waitMinutes >= 3;
+      const longPreparationReminder = order.status === 'IN_PREPARATION' && waitMinutes >= 12;
+      const readyWaitingReminder = order.status === 'READY' && waitMinutes >= 8;
+      const reminderRing = needsStartReminder || longPreparationReminder || readyWaitingReminder;
 
       return (
         <article
           key={`${order.id}-${order.station}`}
-          className="w-full max-w-[390px] justify-self-center rounded-[20px] border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-zinc-950/50 dark:shadow-none"
+          className={`w-full max-w-[390px] justify-self-center rounded-[20px] border bg-white p-4 shadow-sm dark:bg-zinc-950/50 dark:shadow-none ${
+            reminderRing
+              ? 'border-rose-400/60 ring-2 ring-rose-400/35 dark:border-rose-400/40'
+              : 'border-slate-200 dark:border-white/10'
+          }`}
         >
           <MergedStationBadge layout={layout} station={order.station} />
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-slate-950 dark:border-white/10 dark:bg-slate-900 dark:text-white">
