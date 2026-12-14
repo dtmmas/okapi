@@ -9,6 +9,7 @@ import { isMenuSectionVisibleInPos } from '@/lib/menu-sections';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
 import { openReceiptPrintSession, printReceipt } from '@/lib/printing/print-service';
 import { receiptItemNote } from '@/lib/printing/receipt-builders';
+import { buildCustomerDisplayFromCartLines, useSunmiCustomerDisplaySync } from '@/lib/sunmi/customer-display';
 import { assignCounterOrderTable, createCounterOrder } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
 import type { MenuCategory } from '@/types/restaurant';
@@ -246,6 +247,21 @@ export default function CashierCounterPage() {
     if (!product) return sum;
     return sum + (product.price + modifierTotal(line.sauces) + modifierTotal(line.dressings)) * line.quantity;
   }, 0);
+
+  const customerDisplayPayload = useMemo(() => {
+    if (!cart.length) {
+      return null;
+    }
+    return buildCustomerDisplayFromCartLines({
+      brandName: snapshot?.brand?.name ?? 'Restaurante',
+      currencySymbol: currency,
+      lines: cart,
+      getProductName: (productId) => menuProductById.get(productId)?.name,
+      getUnitPrice: (productId) => menuProductById.get(productId)?.price ?? 0,
+      getModifierUnitTotal: (line) => modifierTotal(line.sauces) + modifierTotal(line.dressings),
+    });
+  }, [cart, currency, menuProductById, modifierOptionByName, snapshot?.brand?.name]);
+  useSunmiCustomerDisplaySync(customerDisplayPayload);
 
   const modalProduct = modalProductId ? menuProductById.get(modalProductId) ?? null : null;
   const modalProductCategory = modalProduct?.categoryId ? categoryById.get(modalProduct.categoryId) ?? null : null;

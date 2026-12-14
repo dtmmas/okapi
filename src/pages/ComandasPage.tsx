@@ -1,7 +1,14 @@
+import { Bell, BellOff, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { isStation, stationGroup } from '../../shared/station-groups';
 import { useLocation, useSearchParams } from 'react-router-dom';
+import { AppIcon } from '@/components/AppIcon';
 import { Panel } from '@/components/Panel';
+import {
+  readKitchenSoundEnabled,
+  useKitchenOrderSoundAlerts,
+  writeKitchenSoundEnabled,
+} from '@/hooks/useKitchenOrderSoundAlerts';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { StatusBadge } from '@/components/StatusBadge';
 import { MergedStationBadge } from '@/components/MergedStationBadge';
@@ -77,6 +84,7 @@ export default function ComandasPage() {
   const [now, setNow] = useState(() => Date.now());
   const [submittingKey, setSubmittingKey] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(() => readKitchenSoundEnabled());
   const isKds = location.pathname === '/kds';
 
   const stationFilter = useMemo(() => {
@@ -104,6 +112,43 @@ export default function ComandasPage() {
 
     return visibleOrders.filter((order) => visibleGroup.includes(order.station));
   }, [allOrders, visibleGroup]);
+
+  const { audioReady, unlockAudio } = useKitchenOrderSoundAlerts(filteredOrders, soundEnabled);
+
+  function toggleSound() {
+    setSoundEnabled((current) => {
+      const next = !current;
+      writeKitchenSoundEnabled(next);
+      return next;
+    });
+  }
+
+  const soundControls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={toggleSound}
+        className={`inline-flex h-10 items-center gap-2 rounded-2xl border px-3 text-sm font-semibold transition ${
+          soundEnabled
+            ? 'border-amber-300/40 bg-amber-300/10 text-amber-900 dark:text-white'
+            : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300'
+        }`}
+      >
+        <AppIcon icon={soundEnabled ? Bell : BellOff} className="h-4 w-4" />
+        {soundEnabled ? 'Sonido on' : 'Sonido off'}
+      </button>
+      {soundEnabled && !audioReady ? (
+        <button
+          type="button"
+          onClick={() => void unlockAudio()}
+          className="inline-flex h-10 items-center gap-2 rounded-2xl border border-sky-300/35 bg-sky-500/10 px-3 text-sm font-semibold text-sky-900 dark:text-white"
+        >
+          <AppIcon icon={Volume2} className="h-4 w-4" />
+          Activar sonido
+        </button>
+      ) : null}
+    </div>
+  );
 
   useEffect(() => {
     if (!user) {
@@ -135,7 +180,7 @@ export default function ComandasPage() {
   useEffect(() => {
     const pollId = window.setInterval(() => {
       void refreshSnapshot();
-    }, 10000);
+    }, 5000);
 
     return () => {
       window.clearInterval(pollId);
@@ -252,7 +297,13 @@ export default function ComandasPage() {
   if (isKds) {
     return (
       <div className="min-h-screen bg-slate-50 px-4 py-4 text-slate-900 dark:bg-[#07070a] dark:text-white sm:px-6 sm:py-6">
-        <div className="mb-3 flex items-center justify-between gap-3"><h1 className="text-lg font-semibold">{groupTitle}</h1><ActiveUserLabel /></div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-lg font-semibold">{groupTitle}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            {soundControls}
+            <ActiveUserLabel />
+          </div>
+        </div>
         {errorMessage ? (
           <div className="mb-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-100">
             {errorMessage}
@@ -302,7 +353,10 @@ export default function ComandasPage() {
             );
           })}
         </div>
-        <p className="text-sm text-slate-600 dark:text-zinc-400">{filteredOrders.length} ticket(s)</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {soundControls}
+          <p className="text-sm text-slate-600 dark:text-zinc-400">{filteredOrders.length} ticket(s)</p>
+        </div>
       </div>
 
       <Panel title="Comandas" subtitle="Cada pedido con su estado y botones de acción">
