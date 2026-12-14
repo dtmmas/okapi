@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { isKitchenSoundReady, playNewKitchenOrderChime, unlockKitchenSound } from '@/lib/kitchen/kitchen-order-sound';
+import { playKitchenOrderAlert, type KitchenAlertStyle } from '@/lib/kitchen/kitchen-order-alert';
+import { isKitchenSoundReady, unlockKitchenSound } from '@/lib/kitchen/kitchen-order-sound';
+import { isKitchenVoiceSupported, unlockKitchenVoice } from '@/lib/kitchen/kitchen-order-voice';
 import type { KitchenOrder } from '@/types/restaurant';
 
 const STORAGE_KEY = 'okapi-kitchen-sound-alerts';
@@ -31,17 +33,31 @@ function collectPendingKeys(orders: KitchenOrder[]) {
   return keys;
 }
 
-export function useKitchenOrderSoundAlerts(orders: KitchenOrder[], enabled: boolean) {
+function canPlayWithoutUnlock(style: KitchenAlertStyle) {
+  if (style === 'voice') {
+    return false;
+  }
+  if (style === 'chime') {
+    return isKitchenSoundReady();
+  }
+  return isKitchenSoundReady();
+}
+
+export function useKitchenOrderSoundAlerts(orders: KitchenOrder[], enabled: boolean, alertStyle: KitchenAlertStyle) {
   const seededRef = useRef(false);
   const seenRef = useRef(new Set<string>());
-  const [audioReady, setAudioReady] = useState(() => isKitchenSoundReady());
+  const [alertsReady, setAlertsReady] = useState(() => canPlayWithoutUnlock(alertStyle));
 
   const pendingSignature = useMemo(() => {
     return [...collectPendingKeys(orders)].sort().join('|');
   }, [orders]);
 
   useEffect(() => {
-    if (!enabled || !audioReady) {
+    setAlertsReady(canPlayWithoutUnlock(alertStyle));
+  }, [alertStyle]);
+
+  useEffect(() => {
+    if (!enabled || !alertsReady) {
       return;
     }
 
@@ -62,17 +78,16 @@ export function useKitchenOrderSoundAlerts(orders: KitchenOrder[], enabled: bool
     }
 
     if (hasNew) {
-      void playNewKitchenOrderChime();
+      void playKitchenOrderAlert(alertStyle);
     }
-  }, [audioReady, enabled, pendingSignature]);
+  }, [alertStyle, alertsReady, enabled, pendingSignature]);
 
   async function unlockAudio() {
-    const ready = await unlockKitchenSound();
-    setAudioReady(ready);
-    if (ready) {
-      void playNewKitchenOrderChime();
-    }
+    await unlockKitchenSound();
+    await unlockKitchenVoice();
+    setAlertsReady(true);
+    await playKitchenOrderAlert(alertStyle);
   }
 
-  return { audioReady, unlockAudio };
+  return { audioReady: alertsReady, unlockAudio, voiceSupported: isKitchenVoiceSupported() };
 }

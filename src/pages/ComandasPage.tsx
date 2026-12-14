@@ -9,6 +9,11 @@ import {
   useKitchenOrderSoundAlerts,
   writeKitchenSoundEnabled,
 } from '@/hooks/useKitchenOrderSoundAlerts';
+import {
+  readKitchenAlertStyle,
+  writeKitchenAlertStyle,
+  type KitchenAlertStyle,
+} from '@/lib/kitchen/kitchen-order-alert';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { StatusBadge } from '@/components/StatusBadge';
 import { MergedStationBadge } from '@/components/MergedStationBadge';
@@ -85,6 +90,7 @@ export default function ComandasPage() {
   const [submittingKey, setSubmittingKey] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(() => readKitchenSoundEnabled());
+  const [alertStyle, setAlertStyle] = useState<KitchenAlertStyle>(() => readKitchenAlertStyle());
   const isKds = location.pathname === '/kds';
 
   const stationFilter = useMemo(() => {
@@ -113,7 +119,7 @@ export default function ComandasPage() {
     return visibleOrders.filter((order) => visibleGroup.includes(order.station));
   }, [allOrders, visibleGroup]);
 
-  const { audioReady, unlockAudio } = useKitchenOrderSoundAlerts(filteredOrders, soundEnabled);
+  const { audioReady, unlockAudio, voiceSupported } = useKitchenOrderSoundAlerts(filteredOrders, soundEnabled, alertStyle);
 
   function toggleSound() {
     setSoundEnabled((current) => {
@@ -125,6 +131,24 @@ export default function ComandasPage() {
 
   const soundControls = (
     <div className="flex flex-wrap items-center gap-2">
+      {soundEnabled ? (
+        <label className="inline-flex h-10 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 text-sm dark:border-white/10 dark:bg-white/[0.03]">
+          <span className="text-slate-600 dark:text-zinc-300">Alerta</span>
+          <select
+            value={alertStyle}
+            onChange={(event) => {
+              const next = event.target.value as KitchenAlertStyle;
+              setAlertStyle(next);
+              writeKitchenAlertStyle(next);
+            }}
+            className="bg-transparent text-sm font-semibold text-slate-900 outline-none dark:text-white"
+          >
+            <option value="voice">Voz: comanda nueva</option>
+            <option value="both">Voz + tono</option>
+            <option value="chime">Solo tono</option>
+          </select>
+        </label>
+      ) : null}
       <button
         type="button"
         onClick={toggleSound}
@@ -148,7 +172,11 @@ export default function ComandasPage() {
         </button>
       ) : null}
       {soundEnabled ? (
-        <p className="w-full text-xs text-slate-500 dark:text-zinc-500">Sube el volumen del dispositivo al máximo para escuchar la alerta en cocina.</p>
+        <p className="w-full text-xs text-slate-500 dark:text-zinc-500">
+          {voiceSupported
+            ? 'La voz usa el motor del dispositivo (español, tono femenino si está disponible). Sube el volumen al máximo.'
+            : 'Este navegador no tiene voz; usa Solo tono o abre en Chrome / tablet SUNMI.'}
+        </p>
       ) : null}
     </div>
   );
