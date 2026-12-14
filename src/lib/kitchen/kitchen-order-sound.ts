@@ -29,27 +29,58 @@ export async function unlockKitchenSound() {
   return ctx.state === 'running';
 }
 
-function scheduleTone(
+function scheduleModernNote(
   ctx: AudioContext,
   destination: AudioNode,
   frequency: number,
   startAt: number,
   duration: number,
   volume: number,
-  type: OscillatorType = 'square',
 ) {
-  const oscillator = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(3200, startAt);
+  filter.Q.setValueAtTime(0.6, startAt);
+  filter.connect(destination);
+
   const gain = ctx.createGain();
-  oscillator.type = type;
-  oscillator.frequency.setValueAtTime(frequency, startAt);
   gain.gain.setValueAtTime(0.0001, startAt);
-  gain.gain.exponentialRampToValueAtTime(Math.max(volume, 0.0002), startAt + 0.008);
-  gain.gain.setValueAtTime(volume, startAt + 0.01);
+  gain.gain.exponentialRampToValueAtTime(volume, startAt + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-  oscillator.connect(gain);
-  gain.connect(destination);
-  oscillator.start(startAt);
-  oscillator.stop(startAt + duration + 0.02);
+  gain.connect(filter);
+
+  const base = ctx.createOscillator();
+  base.type = 'sine';
+  base.frequency.setValueAtTime(frequency, startAt);
+
+  const shimmer = ctx.createOscillator();
+  shimmer.type = 'triangle';
+  shimmer.frequency.setValueAtTime(frequency * 2.01, startAt);
+
+  const shimmerGain = ctx.createGain();
+  shimmerGain.gain.setValueAtTime(volume * 0.18, startAt);
+
+  base.connect(gain);
+  shimmer.connect(shimmerGain);
+  shimmerGain.connect(gain);
+
+  base.start(startAt);
+  shimmer.start(startAt);
+  base.stop(startAt + duration + 0.04);
+  shimmer.stop(startAt + duration + 0.04);
+}
+
+function playModernArpeggio(ctx: AudioContext, destination: AudioNode, startAt: number, volumeScale: number) {
+  const notes = [
+    { freq: 587.33, at: 0, dur: 0.12 },
+    { freq: 739.99, at: 0.1, dur: 0.12 },
+    { freq: 880, at: 0.2, dur: 0.12 },
+    { freq: 1318.51, at: 0.32, dur: 0.45 },
+  ];
+
+  for (const note of notes) {
+    scheduleModernNote(ctx, destination, note.freq, startAt + note.at, note.dur, 0.68 * volumeScale);
+  }
 }
 
 export async function playNewKitchenOrderChime() {
@@ -63,22 +94,10 @@ export async function playNewKitchenOrderChime() {
   }
 
   const master = ctx.createGain();
-  master.gain.setValueAtTime(1, ctx.currentTime);
+  master.gain.setValueAtTime(0.95, ctx.currentTime);
   master.connect(ctx.destination);
 
   const now = ctx.currentTime;
-  const peak = 0.72;
-  const beep = 0.2;
-  const gap = 0.12;
-
-  // Dos rondas de triple pitido agudo (tipo campana de cocina).
-  for (let round = 0; round < 2; round += 1) {
-    const base = now + round * (3 * (beep + gap) + 0.35);
-    const freqs = [1244, 1567, 1244];
-    freqs.forEach((freq, index) => {
-      const start = base + index * (beep + gap);
-      scheduleTone(ctx, master, freq, start, beep, peak, 'square');
-      scheduleTone(ctx, master, freq * 0.5, start, beep, peak * 0.35, 'sine');
-    });
-  }
+  playModernArpeggio(ctx, master, now, 1);
+  playModernArpeggio(ctx, master, now + 0.92, 0.85);
 }
