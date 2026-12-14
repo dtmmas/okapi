@@ -217,9 +217,13 @@ export default function ComandasPage() {
           className="w-full max-w-[390px] justify-self-center rounded-[20px] border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-zinc-950/50 dark:shadow-none"
         >
           <MergedStationBadge layout={layout} station={order.station} />
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-slate-900 px-3 py-2 text-white dark:bg-slate-100 dark:text-slate-950">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-slate-950 dark:border-white/10 dark:bg-slate-900 dark:text-white">
             <span className="text-sm font-semibold">Tiempo</span>
-            <span role="timer" aria-label="Tiempo de la comanda" className="text-3xl font-bold leading-none tabular-nums sm:text-4xl">
+            <span
+              role="timer"
+              aria-label="Tiempo de la comanda"
+              className="text-3xl font-bold leading-none tabular-nums text-slate-950 dark:text-white sm:text-4xl"
+            >
               {chronometer}
             </span>
           </div>
