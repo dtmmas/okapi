@@ -1,5 +1,5 @@
 import { Banknote, Check, ChefHat, CreditCard, Landmark, Pencil, Printer, Receipt, Salad, Split, Users, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { AppIcon } from '@/components/AppIcon';
@@ -9,6 +9,8 @@ import { isMenuSectionVisibleInPos } from '@/lib/menu-sections';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
 import { openReceiptPrintSession, printReceipt } from '@/lib/printing/print-service';
 import { receiptItemNote } from '@/lib/printing/receipt-builders';
+import { useConfirmDialog } from '@/hooks/useConfirmDialog';
+import { occupiedTableAddOrderDialog } from '@/lib/pos-table-session';
 import { buildCustomerDisplayFromCartLines, useSunmiCustomerDisplaySync } from '@/lib/sunmi/customer-display';
 import { assignCounterOrderTable, createCounterOrder } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
@@ -89,7 +91,13 @@ function stationLabel(station: 'KITCHEN' | 'BAR' | 'PASTRY') {
 export default function CashierCounterPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const assignOrderId = (location.state as { assignOrderId?: number } | null)?.assignOrderId ?? null;
+  const locationState = (location.state as {
+    assignOrderId?: number;
+    counterTableId?: number;
+    counterTableCode?: string;
+    counterCustomerName?: string;
+  } | null) ?? null;
+  const assignOrderId = locationState?.assignOrderId ?? null;
   const snapshot = useSessionStore((state) => state.snapshot);
   const user = useSessionStore((state) => state.user);
   const refreshSnapshot = useSessionStore((state) => state.refreshSnapshot);
@@ -121,8 +129,13 @@ export default function CashierCounterPage() {
   const [modalDressings, setModalDressings] = useState<string[]>([]);
   const [modifierDialogSection, setModifierDialogSection] = useState<ModifierSection | null>(null);
   const [modifierDraftSelection, setModifierDraftSelection] = useState<string[]>([]);
+  const [preselectedTableId, setPreselectedTableId] = useState<number | null>(null);
+  const [preselectedTableCode, setPreselectedTableCode] = useState<string | null>(null);
+  const [lockCustomerFields, setLockCustomerFields] = useState(false);
+  const { ask, dialog: confirmDialog } = useConfirmDialog();
 
   const cashShiftOpen = Boolean(snapshot?.cashShift?.isOpen);
+  const activeOrders = snapshot?.activeOrders ?? [];
   const currency = snapshot?.brand.currencySymbol ?? 'Q';
   const menuCategories = snapshot?.menuCategories ?? [];
   const menuProducts = snapshot?.menuProducts ?? [];
@@ -139,6 +152,25 @@ export default function CashierCounterPage() {
     setPaidOrder({ id: existing.id, code: existing.code, total: existing.total, change: 0 });
     setStep('TABLE');
   }, [assignOrderId, snapshot]);
+
+  const counterBootstrapRef = useRef(false);
+  useEffect(() => {
+    if (counterBootstrapRef.current) return;
+    const tableId = locationState?.counterTableId;
+    if (!tableId) return;
+    counterBootstrapRef.current = true;
+    setPreselectedTableId(tableId);
+    setPreselectedTableCode(locationState?.counterTableCode ?? null);
+    const name = locationState?.counterCustomerName?.trim();
+    if (name) {
+      setCustomerName(name);
+    }
+    setLockCustomerFields(true);
+    setStep('ORDER');
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, locationState, navigate]);
+
+  const orderByTableCode = useMemo(() => new Map(activeOrders.map((order) => [order.tableCode ?? '', order])), [activeOrders]);
 
   const categoryById = useMemo(() => new Map(menuCategories.map((category) => [category.id, category])), [menuCategories]);
   const menuProductById = useMemo(() => new Map(menuProducts.map((product) => [product.id, product])), [menuProducts]);
@@ -268,12 +300,17 @@ export default function CashierCounterPage() {
   const modalProductSection = modalProduct?.categoryId ? categorySectionById.get(modalProduct.categoryId) ?? null : null;
   const modalProductAllowsModifiers = modalProduct ? productSupportsModifiers(modalProduct, modalProductCategory, modalProductSection) : false;
 
-  const freeTables = useMemo(() => tables.filter((table) => table.status === 'FREE'), [tables]);
-  const areaTabs = useMemo(() => getSortedAreas(freeTables.map((table) => table.area), snapshot?.tableAreas ?? []), [freeTables, snapshot?.tableAreas]);
+  function counterTableMode(table: (typeof tables)[number]) {
+    if (table.code && orderByTableCode.get(table.code)) return 'WAITER' as const;
+    if (table.counterHold) return 'COUNTER' as const;
+    return 'FREE' as const;
+  }
+
+  const areaTabs = useMemo(() => getSortedAreas(tables.map((table) => table.area), snapshot?.tableAreas ?? []), [snapshot?.tableAreas, tables]);
   const visibleTables = useMemo(() => {
     const area = activeArea || areaTabs[0] || '';
-    return sortTablesInArea(freeTables.filter((table) => !area || normalizeAreaName(table.area) === area));
-  }, [activeArea, areaTabs, freeTables]);
+    return sortTablesInArea(tables.filter((table) => !area || normalizeAreaName(table.area) === area));
+  }, [activeArea, areaTabs, tables]);
 
   function upsertLine(lineId: string | null, payload: { productId: number; notes: string; sauces: string[]; dressings: string[] }) {
     const notes = payload.notes.trim();
@@ -527,6 +564,21 @@ export default function CashierCounterPage() {
       }
       setPaidOrder(settled);
       setRegisteredPayments([]);
+      if (preselectedTableId) {
+        const targetTable = tables.find((table) => table.id === preselectedTableId);
+        const shared = Boolean(targetTable?.counterHold || lockCustomerFields);
+        await assignCounterOrderTable(created.id, preselectedTableId, shared);
+        await refreshSnapshot();
+        setPreselectedTableId(null);
+        setPreselectedTableCode(null);
+        setLockCustomerFields(false);
+        setCustomerName('');
+        setCustomerPhone('');
+        setCart([]);
+        setPaidOrder(null);
+        navigate('/cashier/mesas', { replace: true });
+        return;
+      }
       setStep('TABLE');
       await refreshSnapshot();
     } catch (err) {
@@ -670,12 +722,12 @@ export default function CashierCounterPage() {
     }
   }
 
-  async function assignTable(tableId: number) {
+  async function assignTable(tableId: number, allowSharedCounterTable = false) {
     if (!paidOrder) return;
     setSubmitting(true);
     setError(null);
     try {
-      await assignCounterOrderTable(paidOrder.id, tableId);
+      await assignCounterOrderTable(paidOrder.id, tableId, allowSharedCounterTable);
       await refreshSnapshot();
       navigate('/cashier/mesas', { replace: true });
     } catch (err) {
@@ -683,6 +735,21 @@ export default function CashierCounterPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleTableSelection(table: (typeof tables)[number]) {
+    if (!paidOrder) return;
+    const mode = counterTableMode(table);
+    if (mode === 'WAITER') {
+      setError('Esta mesa tiene cuenta del mesero abierta. Cobra desde Mesas, no desde mostrador.');
+      return;
+    }
+    if (mode === 'COUNTER') {
+      if (!(await ask(occupiedTableAddOrderDialog(table)))) return;
+      void assignTable(table.id, true);
+      return;
+    }
+    void assignTable(table.id);
   }
 
   if (!snapshot || !user) return null;
@@ -758,8 +825,23 @@ export default function CashierCounterPage() {
           <aside className="flex flex-col gap-4 lg:h-full lg:min-h-0 lg:overflow-hidden">
             <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.03] dark:shadow-none sm:p-5">
               <p className="text-xs uppercase tracking-[0.35em] text-slate-500 dark:text-zinc-500">Cliente</p>
-              <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} className="mt-3 h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm dark:border-white/10 dark:bg-black/30 dark:text-white" placeholder="Nombre" />
-              <input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} className="mt-2 h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm dark:border-white/10 dark:bg-black/30 dark:text-white" placeholder="Teléfono" />
+              {lockCustomerFields && preselectedTableCode ? (
+                <p className="mt-3 rounded-2xl border border-amber-300/40 bg-amber-300/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
+                  Mesa <span className="font-semibold">{preselectedTableCode}</span>
+                  {customerName.trim() ? (
+                    <>
+                      {' '}
+                      · <span className="font-semibold">{customerName.trim()}</span>
+                    </>
+                  ) : null}
+                  <span className="mt-1 block text-xs font-normal opacity-90">Pedido adicional: no hace falta volver a capturar el nombre.</span>
+                </p>
+              ) : (
+                <>
+                  <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} className="mt-3 h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm dark:border-white/10 dark:bg-black/30 dark:text-white" placeholder="Nombre" />
+                  <input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} className="mt-2 h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm dark:border-white/10 dark:bg-black/30 dark:text-white" placeholder="Teléfono" />
+                </>
+              )}
             </section>
             <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.03] dark:shadow-none sm:p-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
               <div className="flex items-center justify-between">
@@ -913,7 +995,7 @@ export default function CashierCounterPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
             <p className="min-w-0 leading-snug">
               <span className="font-semibold">{paidOrder.code} cobrado.</span>
-              {paidOrder.change > 0 ? ` Cambio ${formatMoney(paidOrder.change)}.` : ''} Asigna la mesa cuando el cliente se siente.
+              {paidOrder.change > 0 ? ` Cambio ${formatMoney(paidOrder.change)}.` : ''} Asigna la mesa cuando el cliente se siente. La mesa solo se libera cuando la comanda esté entregada en cocina, barra y pastelería.
             </p>
             {paidOrder.lines?.length ? (
               <button type="button" onClick={() => void reprintPaidOrder()} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-white px-2.5 text-xs font-semibold text-emerald-950">
@@ -931,13 +1013,38 @@ export default function CashierCounterPage() {
             ))}
           </div>
           <div className="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))]">
-            {visibleTables.map((table) => (
-              <button key={table.id} type="button" disabled={submitting} onClick={() => void assignTable(table.id)} className="rounded-[24px] border border-slate-200 bg-white p-4 text-left dark:border-white/10 dark:bg-white/[0.03]">
-                <p className="text-xs uppercase tracking-[0.2em] text-slate-500">{table.area}</p>
-                <p className="mt-2 text-2xl font-semibold">{table.code}</p>
-                <p className="mt-2 text-sm">Asignar esta mesa</p>
-              </button>
-            ))}
+            {visibleTables.map((table) => {
+              const mode = counterTableMode(table);
+              const disabled = submitting || mode === 'WAITER';
+              return (
+                <button
+                  key={table.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => handleTableSelection(table)}
+                  className={`rounded-[24px] border p-4 text-left disabled:cursor-not-allowed disabled:opacity-50 ${
+                    mode === 'FREE'
+                      ? 'border-emerald-300/50 bg-emerald-50/80 dark:border-emerald-400/30 dark:bg-emerald-500/5'
+                      : mode === 'COUNTER'
+                        ? 'border-amber-300/60 bg-amber-50 dark:border-amber-400/35 dark:bg-amber-500/10'
+                        : 'border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/[0.03]'
+                  }`}
+                >
+                  <p className="text-xs uppercase tracking-[0.2em] text-slate-500">{table.area}</p>
+                  <p className="mt-2 text-2xl font-semibold">{table.code}</p>
+                  {mode === 'FREE' ? <p className="mt-2 text-sm text-emerald-800 dark:text-emerald-200">Libre · asignar</p> : null}
+                  {mode === 'COUNTER' ? (
+                    <p className="mt-2 text-sm text-amber-900 dark:text-amber-100">
+                      Mostrador · {table.counterHold?.customerName}
+                      <span className="mt-1 block text-xs">Toca para agregar otro pedido</span>
+                    </p>
+                  ) : null}
+                  {mode === 'WAITER' ? (
+                    <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">Cuenta del mesero abierta</p>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
           {error ? <p className="mt-4 text-sm text-rose-700">{error}</p> : null}
           <button type="button" onClick={() => navigate('/cashier/mesas')} className="mt-4 h-11 rounded-2xl border px-4 text-sm font-semibold">Asignar la mesa después</button>
@@ -1048,6 +1155,7 @@ export default function CashierCounterPage() {
           </div>
         </div>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }

@@ -1,13 +1,16 @@
-import { Banknote, RotateCw, UtensilsCrossed, X } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppIcon } from '@/components/AppIcon';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
-import { StatusBadge } from '@/components/StatusBadge';
-import { TableCapacity } from '@/components/TableCapacity';
-import { TableCardMark } from '@/components/TableCardMark';
+import { CashierOccupiedTableCard } from '@/components/CashierOccupiedTableCard';
+import { CounterHoldTableActions } from '@/components/CounterHoldTableActions';
+import { NewOrderModeDialog } from '@/components/NewOrderModeDialog';
+import type { RestaurantTable } from '@/types/restaurant';
 import { getAreaIcon } from '@/lib/area-icons';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
+import { useConfirmDialog } from '@/hooks/useConfirmDialog';
+import { occupiedTableAddOrderDialog } from '@/lib/pos-table-session';
 import { canCashierChooseTableOrder } from '@/lib/user-permissions';
 import { releaseCounterTable } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
@@ -28,7 +31,8 @@ export default function CashierTablesPage() {
   const [activeArea, setActiveArea] = useState<string>('');
   const [notice, setNotice] = useState<string | null>(null);
   const [releaseError, setReleaseError] = useState<string | null>(null);
-  const [newOrderOpen, setNewOrderOpen] = useState(false);
+  const [orderModeContext, setOrderModeContext] = useState<{ table?: RestaurantTable } | null>(null);
+  const { ask, dialog: confirmDialog } = useConfirmDialog();
   const canCounterOrder = Boolean(user?.permissions.includes('CASH_MANAGE'));
   const canTableOrder = canCashierChooseTableOrder(user?.permissions ?? []);
 
@@ -96,29 +100,77 @@ export default function CashierTablesPage() {
     return counts;
   }, [occupiedTables]);
   const readyToChargeCount = useMemo(() => activeOrders.filter((order) => order.readyForPayment).length, [activeOrders]);
-  const counterTables = useMemo(
-    () => tables.filter((table) => table.counterHold && (!user?.branchId || table.branchId === user.branchId) && !orderByTableCode.get(table.code)),
+  const counterOnlyTables = useMemo(
+    () =>
+      tables.filter(
+        (table) =>
+          table.counterHold &&
+          (!user?.branchId || table.branchId === user.branchId) &&
+          !orderByTableCode.get(table.code),
+      ),
     [orderByTableCode, tables, user?.branchId],
   );
+
+  async function goCounterOrder(table?: RestaurantTable) {
+    if (table) {
+      if (!(await ask(occupiedTableAddOrderDialog(table)))) {
+        return;
+      }
+      navigate('/cashier/mostrador', {
+        state: {
+          counterTableId: table.id,
+          counterTableCode: table.code,
+          counterCustomerName: table.counterHold?.customerName,
+        },
+      });
+      return;
+    }
+    navigate('/cashier/mostrador');
+  }
+
+  function goTableOrder(table?: RestaurantTable, fromModePicker = false) {
+    navigate('/pos/mesas', {
+      state: table ? { preselectTableId: table.id, skipOccupiedConfirm: fromModePicker } : null,
+    });
+  }
+
+  function openNewOrderMode(table?: RestaurantTable) {
+    if (canCounterOrder && canTableOrder) {
+      setOrderModeContext(table ? { table } : {});
+      return;
+    }
+    if (canTableOrder) {
+      goTableOrder(table);
+      return;
+    }
+    void goCounterOrder(table);
+  }
   const unassignedCounterOrders = useMemo(
     () => (snapshot?.unassignedCounterOrders ?? []).filter((order) => !user?.branchId || order.branchId === user.branchId),
     [snapshot?.unassignedCounterOrders, user?.branchId],
   );
 
   function handleNewOrderClick() {
-    if (canCounterOrder && canTableOrder) {
-      setNewOrderOpen(true);
-      return;
-    }
-    if (canTableOrder) {
-      navigate('/pos/mesas');
-      return;
-    }
-    navigate('/cashier/mostrador');
+    openNewOrderMode();
   }
 
-  async function releaseTable(tableId: number, tableCode: string) {
-    if (!window.confirm(`¿El cliente de la mesa ${tableCode} se retiró? La mesa se cierra y queda registrado a tu nombre.`)) return;
+  async function releaseTable(tableId: number, tableCode: string, counterHold?: { canReleaseTable: boolean; kitchenStatusLabel: string }) {
+    if (counterHold && !counterHold.canReleaseTable) {
+      setReleaseError(counterHold.kitchenStatusLabel);
+      return;
+    }
+    if (
+      !(await ask({
+        title: 'Liberar mesa',
+        message: `Mesa ${tableCode}`,
+        detail: '¿El cliente se retiró? La mesa se cierra y queda registrado a tu nombre.',
+        confirmLabel: 'Sí, liberar mesa',
+        cancelLabel: 'Cancelar',
+        tone: 'danger',
+      }))
+    ) {
+      return;
+    }
     setReleaseError(null);
     try {
       const result = await releaseCounterTable(tableId);
@@ -144,7 +196,9 @@ export default function CashierTablesPage() {
           <div>
             <p className="text-xs uppercase tracking-[0.35em] text-slate-500 dark:text-zinc-500">Caja</p>
             <h1 className="mt-3 font-display text-3xl text-slate-950 dark:text-white sm:text-4xl lg:text-5xl 2xl:text-6xl">Mesas</h1>
-            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400 sm:text-base lg:text-lg">Selecciona una mesa ocupada para cobrar.</p>
+            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400 sm:text-base lg:text-lg">
+              Pedidos en mesa por cobrar. Si la mesa también tiene mostrador, todo va en una sola tarjeta compacta.
+            </p>
             <p className="mt-2 text-xs uppercase tracking-[0.25em] text-amber-300">Cajero logeado: {user.name}</p>
             <p className="mt-2 text-xs uppercase tracking-[0.25em] text-violet-600 dark:text-violet-300">
               {readyToChargeCount} cuenta(s) solicitada(s) para cobro
@@ -202,17 +256,22 @@ export default function CashierTablesPage() {
             </div>
           </section>
         ) : null}
-        {counterTables.length ? (
+        {counterOnlyTables.length ? (
           <section className="mb-6">
             <h2 className="text-lg font-semibold">Clientes de mostrador en mesa</h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">El consumo de caja ya está pagado. Ciérrala cuando el cliente se retire.</p>
+            <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
+              Consumo ya pagado en caja. Solo libera la mesa cuando cocina, barra y pastelería marcaron la comanda como entregada.
+            </p>
             <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))]">
-              {counterTables.map((table) => (
+              {counterOnlyTables.map((table) => (
                 <div key={table.id} className="rounded-[24px] border bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
                   <p className="text-xs uppercase tracking-[0.2em] text-slate-500">{table.area}</p>
                   <p className="mt-1 text-2xl font-semibold">{table.code}</p>
-                  <p className="mt-1 text-sm">Caja pagada · {table.counterHold?.code} · {table.counterHold?.customerName}</p>
-                  <button type="button" onClick={() => void releaseTable(table.id, table.code)} className="mt-3 h-10 rounded-2xl border border-rose-300 px-3 text-sm font-semibold text-rose-800">Cliente se retiró</button>
+                  <CounterHoldTableActions
+                    table={table}
+                    onAddOrder={() => openNewOrderMode(table)}
+                    onRelease={() => void releaseTable(table.id, table.code, table.counterHold)}
+                  />
                 </div>
               ))}
             </div>
@@ -257,129 +316,51 @@ export default function CashierTablesPage() {
           </div>
         ) : null}
 
-        <div className="isolate grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(18rem,1fr))]">
+        <div className="isolate grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))] lg:grid-cols-2 xl:grid-cols-3">
           {visibleTables.map((table) => {
             const order = table.code ? orderByTableCode.get(table.code) ?? null : null;
             const isReadyToCharge = Boolean(order?.readyForPayment);
 
-            return (
-              <button
-                key={table.id}
-                type="button"
-                onClick={() => navigate(`/cashier/cobrar/${table.id}`)}
-                data-table-status={table.status}
-                className={`w-full rounded-[28px] border p-5 text-left shadow-sm transition dark:shadow-none ${isReadyToCharge ? 'ring-2 ring-violet-400' : ''}`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <TableCardMark status={table.status} size="sm" />
-                    <div className="min-w-0">
-                      <p className="text-xs uppercase tracking-[0.35em] text-slate-500 dark:text-zinc-500">Mesa</p>
-                      <p className="mt-2 table-code text-2xl text-slate-950 dark:text-white">{table.code}</p>
-                      <p className="mt-2 truncate text-[11px] text-slate-600 dark:text-zinc-400 sm:text-xs">{table.area}</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {isReadyToCharge ? <StatusBadge value="BILL_REQUESTED" /> : null}
-                    <StatusBadge value={table.status} className="relative z-10" />
-                  </div>
-                </div>
-                <div className="mt-2"><TableCapacity capacity={table.capacity} /></div>
+            if (!order) {
+              return null;
+            }
 
-                {order ? (
-                  <div className="mt-4 rounded-[22px] border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-white/8 dark:bg-black/20 dark:text-zinc-200 sm:text-base">
-                    <p className="text-center text-[11px] font-semibold text-slate-950 dark:text-white sm:text-xs">{order.code}</p>
-                    <div className="mt-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-500 dark:text-zinc-400">Estado de servicio</span>
-                      <StatusBadge value={order.status} />
-                    </div>
-                    {order.readyForPayment ? (
-                      <div className="mt-2 flex items-center justify-between gap-3">
-                        <span className="text-slate-500 dark:text-zinc-400">Cobro</span>
-                        <StatusBadge value="BILL_REQUESTED" />
-                      </div>
-                    ) : null}
-                    <p className="mt-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-500 dark:text-zinc-400">Cliente</span>
-                      <span className="truncate font-semibold text-slate-950 dark:text-white">{order.customerName}</span>
-                    </p>
-                    <p className="mt-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-500 dark:text-zinc-400">Pendiente</span>
-                      <span className="font-semibold text-slate-950 dark:text-white">
-                        {currencySymbol} {(order.pendingAmount ?? order.total ?? 0).toFixed(2)}
-                      </span>
-                    </p>
-                    {order.paidAmount > 0 ? (
-                      <p className="mt-2 flex items-center justify-between gap-3">
-                        <span className="text-slate-500 dark:text-zinc-400">Abonado</span>
-                        <span className="font-semibold text-slate-950 dark:text-white">
-                          {currencySymbol} {order.paidAmount.toFixed(2)}
-                        </span>
-                      </p>
-                    ) : null}
-                    {!order.readyForPayment ? (
-                      <p className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-amber-600 dark:text-amber-300">
-                        {order.status === 'SERVED'
-                          ? 'Pedido entregado. Falta que el mesero solicite cuenta.'
-                          : 'Caja solo puede cobrar cuando el pedido se entregue y el mesero solicite cuenta.'}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </button>
+            return (
+              <CashierOccupiedTableCard
+                key={table.id}
+                table={table}
+                order={order}
+                currencySymbol={currencySymbol}
+                isReadyToCharge={isReadyToCharge}
+                onOpenCharge={() => navigate(`/cashier/cobrar/${table.id}`)}
+                onAddOrder={table.counterHold ? () => openNewOrderMode(table) : undefined}
+                onCounterRelease={
+                  table.counterHold ? () => void releaseTable(table.id, table.code, table.counterHold) : undefined
+                }
+              />
             );
           })}
         </div>
       </main>
 
-      {newOrderOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-4 py-6">
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-xl dark:border-white/10 dark:bg-[#0b0b10]">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs uppercase tracking-[0.28em] text-slate-500 dark:text-zinc-500">Nuevo pedido</p>
-                <h2 className="mt-1 font-display text-2xl text-slate-950 dark:text-white">¿Cómo tomarás el pedido?</h2>
-              </div>
-              <button type="button" onClick={() => setNewOrderOpen(false)} className="h-9 w-9 rounded-xl border text-slate-600 dark:border-white/10 dark:text-zinc-300">
-                <AppIcon icon={X} className="mx-auto h-4 w-4" />
-              </button>
-            </div>
-            <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">Elige si cobras en mostrador o vas a la mesa del cliente.</p>
-            <div className="mt-4 grid gap-3">
-              {canCounterOrder ? (
-                <button
-                  type="button"
-                  onClick={() => { setNewOrderOpen(false); navigate('/cashier/mostrador'); }}
-                  className="flex items-center gap-3 rounded-2xl border border-amber-300/40 bg-amber-300/15 px-4 py-3 text-left"
-                >
-                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-amber-400/30 bg-white dark:bg-black/20">
-                    <AppIcon icon={Banknote} className="h-5 w-5 text-amber-800 dark:text-amber-200" />
-                  </span>
-                  <span>
-                    <span className="block font-semibold text-slate-950 dark:text-white">Pago en caja (mostrador)</span>
-                    <span className="mt-0.5 block text-sm text-slate-600 dark:text-zinc-400">Toma el pedido, cobra y después envía la comanda.</span>
-                  </span>
-                </button>
-              ) : null}
-              {canTableOrder ? (
-                <button
-                  type="button"
-                  onClick={() => { setNewOrderOpen(false); navigate('/pos/mesas'); }}
-                  className="flex items-center gap-3 rounded-2xl border border-violet-300/40 bg-violet-500/10 px-4 py-3 text-left"
-                >
-                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-violet-400/30 bg-white dark:bg-black/20">
-                    <AppIcon icon={UtensilsCrossed} className="h-5 w-5 text-violet-800 dark:text-violet-200" />
-                  </span>
-                  <span>
-                    <span className="block font-semibold text-slate-950 dark:text-white">Pedido en mesa</span>
-                    <span className="mt-0.5 block text-sm text-slate-600 dark:text-zinc-400">Ve al cliente, toma el pedido y envía comandas como mesero.</span>
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <NewOrderModeDialog
+        open={orderModeContext !== null}
+        tableCode={orderModeContext?.table?.code ?? null}
+        canCounterOrder={canCounterOrder}
+        canTableOrder={canTableOrder}
+        onClose={() => setOrderModeContext(null)}
+        onChooseCounter={() => {
+          const table = orderModeContext?.table;
+          setOrderModeContext(null);
+          void goCounterOrder(table);
+        }}
+        onChooseTable={() => {
+          const table = orderModeContext?.table;
+          setOrderModeContext(null);
+          goTableOrder(table, true);
+        }}
+      />
+      {confirmDialog}
     </div>
   );
 }

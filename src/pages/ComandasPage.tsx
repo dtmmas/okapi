@@ -1,24 +1,12 @@
-import { Bell, BellOff, Volume2 } from 'lucide-react';
+import { Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { isStation, stationGroup } from '../../shared/station-groups';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { AppIcon } from '@/components/AppIcon';
 import { Panel } from '@/components/Panel';
-import {
-  readKitchenSoundEnabled,
-  useKitchenOrderSoundAlerts,
-  writeKitchenSoundEnabled,
-} from '@/hooks/useKitchenOrderSoundAlerts';
-import {
-  readKitchenRemindersEnabled,
-  useKitchenOrderReminders,
-  writeKitchenRemindersEnabled,
-} from '@/hooks/useKitchenOrderReminders';
-import {
-  readKitchenAlertStyle,
-  writeKitchenAlertStyle,
-  type KitchenAlertStyle,
-} from '@/lib/kitchen/kitchen-order-alert';
+import { useKitchenAudioUnlock, useKitchenOrderSoundAlerts } from '@/hooks/useKitchenOrderSoundAlerts';
+import { useKitchenOrderReminders } from '@/hooks/useKitchenOrderReminders';
+import type { KitchenAlertStyle } from '@/lib/kitchen/kitchen-order-alert';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { StatusBadge } from '@/components/StatusBadge';
 import { MergedStationBadge } from '@/components/MergedStationBadge';
@@ -94,10 +82,11 @@ export default function ComandasPage() {
   const [now, setNow] = useState(() => Date.now());
   const [submittingKey, setSubmittingKey] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [soundEnabled, setSoundEnabled] = useState(() => readKitchenSoundEnabled());
-  const [alertStyle, setAlertStyle] = useState<KitchenAlertStyle>(() => readKitchenAlertStyle());
-  const [smartReminders, setSmartReminders] = useState(() => readKitchenRemindersEnabled());
   const isKds = location.pathname === '/kds';
+  const kitchenSoundAlerts = snapshot?.brand.kitchenSoundAlerts ?? true;
+  const kitchenSmartReminders = snapshot?.brand.kitchenSmartReminders ?? true;
+  const alertStyle = (snapshot?.brand.kitchenAlertStyle ?? 'both') as KitchenAlertStyle;
+  const kitchenAudioActive = kitchenSoundAlerts || kitchenSmartReminders;
 
   const stationFilter = useMemo(() => {
     const raw = (searchParams.get('station') ?? '').toUpperCase();
@@ -125,93 +114,55 @@ export default function ComandasPage() {
     return visibleOrders.filter((order) => visibleGroup.includes(order.station));
   }, [allOrders, visibleGroup]);
 
-  const { audioReady, unlockAudio, voiceSupported } = useKitchenOrderSoundAlerts(filteredOrders, soundEnabled, alertStyle);
+  const { audioReady, unlockAudio, voiceSupported } = useKitchenAudioUnlock(kitchenAudioActive);
+
+  useKitchenOrderSoundAlerts(filteredOrders, kitchenSoundAlerts, alertStyle, audioReady);
 
   useKitchenOrderReminders({
     orders: filteredOrders,
-    enabled: soundEnabled && smartReminders,
+    enabled: kitchenSmartReminders,
     alertsReady: audioReady,
     now,
   });
 
-  function toggleSound() {
-    setSoundEnabled((current) => {
-      const next = !current;
-      writeKitchenSoundEnabled(next);
-      return next;
-    });
-  }
+  const previewStations = useMemo(
+    () => [...new Set(filteredOrders.map((order) => order.station))],
+    [filteredOrders],
+  );
 
-  const soundControls = (
+  const soundControls = kitchenAudioActive ? (
     <div className="flex flex-wrap items-center gap-2">
-      {soundEnabled ? (
-        <label className="inline-flex h-10 items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 text-sm dark:border-white/10 dark:bg-white/[0.03]">
-          <span className="text-slate-600 dark:text-zinc-300">Alerta</span>
-          <select
-            value={alertStyle}
-            onChange={(event) => {
-              const next = event.target.value as KitchenAlertStyle;
-              setAlertStyle(next);
-              writeKitchenAlertStyle(next);
-            }}
-            className="bg-transparent text-sm font-semibold text-slate-900 outline-none dark:text-white"
-          >
-            <option value="voice">Voz por área (cocina / barra / pastelería)</option>
-            <option value="both">Voz + tono</option>
-            <option value="chime">Solo tono</option>
-          </select>
-        </label>
-      ) : null}
-      {soundEnabled ? (
+      {!audioReady ? (
         <button
           type="button"
-          onClick={() => {
-            setSmartReminders((current) => {
-              const next = !current;
-              writeKitchenRemindersEnabled(next);
-              return next;
-            });
-          }}
-          className={`inline-flex h-10 items-center gap-2 rounded-2xl border px-3 text-sm font-semibold transition ${
-            smartReminders
-              ? 'border-violet-300/40 bg-violet-500/10 text-violet-900 dark:text-white'
-              : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300'
-          }`}
-        >
-          {smartReminders ? 'Asistente on' : 'Asistente off'}
-        </button>
-      ) : null}
-      <button
-        type="button"
-        onClick={toggleSound}
-        className={`inline-flex h-10 items-center gap-2 rounded-2xl border px-3 text-sm font-semibold transition ${
-          soundEnabled
-            ? 'border-amber-300/40 bg-amber-300/10 text-amber-900 dark:text-white'
-            : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300'
-        }`}
-      >
-        <AppIcon icon={soundEnabled ? Bell : BellOff} className="h-4 w-4" />
-        {soundEnabled ? 'Sonido on' : 'Sonido off'}
-      </button>
-      {soundEnabled && !audioReady ? (
-        <button
-          type="button"
-          onClick={() => void unlockAudio()}
+          onClick={() =>
+            void unlockAudio(
+              kitchenSoundAlerts
+                ? { style: alertStyle, stations: previewStations.length ? previewStations : ['KITCHEN'] }
+                : undefined,
+            )
+          }
           className="inline-flex h-10 items-center gap-2 rounded-2xl border border-sky-300/35 bg-sky-500/10 px-3 text-sm font-semibold text-sky-900 dark:text-white"
         >
           <AppIcon icon={Volume2} className="h-4 w-4" />
           Activar sonido
         </button>
       ) : null}
-      {soundEnabled ? (
-        <p className="w-full text-xs text-slate-500 dark:text-zinc-500">
-          {voiceSupported
-            ? 'La voz usa el motor del dispositivo. El asistente avisa si falta iniciar (3 min), si tarda mucho en preparación (12 min) o si está lista sin entregar (8 min).'
-            : 'Este navegador no tiene voz; usa Solo tono o abre en Chrome / tablet SUNMI.'}
-        </p>
-      ) : null}
+      <p className="w-full text-xs text-slate-500 dark:text-zinc-500">
+        {kitchenSoundAlerts && kitchenSmartReminders
+          ? 'Alertas y asistente activos por configuración.'
+          : kitchenSoundAlerts
+            ? 'Alertas de comanda nueva activas por configuración.'
+            : 'Recordatorios por voz activos por configuración.'}
+        {!audioReady ? ' Pulsa «Activar sonido» una vez por recarga de página (requisito del navegador).' : ''}
+        {kitchenSmartReminders && voiceSupported
+          ? ' El asistente avisa si falta iniciar (3 min), preparación larga (12 min) o listo sin entregar (8 min).'
+          : kitchenSoundAlerts && !voiceSupported && alertStyle !== 'chime'
+            ? ' Este navegador no tiene voz; el admin puede elegir solo tono en Configuración.'
+            : ''}
+      </p>
     </div>
-  );
+  ) : null;
 
   useEffect(() => {
     if (!user) {
@@ -274,7 +225,8 @@ export default function ComandasPage() {
       const needsStartReminder = order.status === 'PENDING' && waitMinutes >= 3;
       const longPreparationReminder = order.status === 'IN_PREPARATION' && waitMinutes >= 12;
       const readyWaitingReminder = order.status === 'READY' && waitMinutes >= 8;
-      const reminderRing = needsStartReminder || longPreparationReminder || readyWaitingReminder;
+      const reminderRing =
+        kitchenSmartReminders && (needsStartReminder || longPreparationReminder || readyWaitingReminder);
 
       return (
         <article

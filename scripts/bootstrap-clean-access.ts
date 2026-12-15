@@ -47,6 +47,12 @@ const USERS = [
     email: 'pasteleria@restaurante.gt',
     password: 'Pastel123*',
   },
+  {
+    role: RoleCode.KIOSK,
+    name: 'Kiosko',
+    email: 'kiosko@restaurante.gt',
+    password: 'Kiosko123*',
+  },
 ];
 
 async function main() {

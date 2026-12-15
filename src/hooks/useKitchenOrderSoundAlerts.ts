@@ -4,23 +4,6 @@ import { isKitchenSoundReady, unlockKitchenSound } from '@/lib/kitchen/kitchen-o
 import { isKitchenVoiceSupported, unlockKitchenVoice } from '@/lib/kitchen/kitchen-order-voice';
 import type { KitchenOrder } from '@/types/restaurant';
 
-const STORAGE_KEY = 'okapi-kitchen-sound-alerts';
-
-export function readKitchenSoundEnabled() {
-  if (typeof window === 'undefined') {
-    return true;
-  }
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === null) {
-    return true;
-  }
-  return stored === '1';
-}
-
-export function writeKitchenSoundEnabled(enabled: boolean) {
-  window.localStorage.setItem(STORAGE_KEY, enabled ? '1' : '0');
-}
-
 function collectPendingKeys(orders: KitchenOrder[]) {
   const keys = new Set<string>();
   for (const order of orders) {
@@ -33,31 +16,48 @@ function collectPendingKeys(orders: KitchenOrder[]) {
   return keys;
 }
 
-function canPlayWithoutUnlock(style: KitchenAlertStyle) {
-  if (style === 'voice') {
-    return false;
+export function useKitchenAudioUnlock(audioFeaturesActive: boolean) {
+  const [audioReady, setAudioReady] = useState(() => audioFeaturesActive && isKitchenSoundReady());
+
+  useEffect(() => {
+    if (!audioFeaturesActive) {
+      setAudioReady(false);
+      return;
+    }
+    setAudioReady(isKitchenSoundReady());
+  }, [audioFeaturesActive]);
+
+  async function unlockAudio(preview?: { style: KitchenAlertStyle; stations: KitchenOrder['station'][] }) {
+    await unlockKitchenSound();
+    await unlockKitchenVoice();
+    setAudioReady(true);
+    if (preview) {
+      await playKitchenOrderAlert(preview.style, preview.stations.length ? preview.stations : ['KITCHEN']);
+    }
   }
-  if (style === 'chime') {
-    return isKitchenSoundReady();
-  }
-  return isKitchenSoundReady();
+
+  return {
+    audioReady: audioFeaturesActive && audioReady,
+    unlockAudio,
+    voiceSupported: isKitchenVoiceSupported(),
+  };
 }
 
-export function useKitchenOrderSoundAlerts(orders: KitchenOrder[], enabled: boolean, alertStyle: KitchenAlertStyle) {
+export function useKitchenOrderSoundAlerts(
+  orders: KitchenOrder[],
+  enabled: boolean,
+  alertStyle: KitchenAlertStyle,
+  audioReady: boolean,
+) {
   const seededRef = useRef(false);
   const seenRef = useRef(new Set<string>());
-  const [alertsReady, setAlertsReady] = useState(() => canPlayWithoutUnlock(alertStyle));
 
   const pendingSignature = useMemo(() => {
     return [...collectPendingKeys(orders)].sort().join('|');
   }, [orders]);
 
   useEffect(() => {
-    setAlertsReady(canPlayWithoutUnlock(alertStyle));
-  }, [alertStyle]);
-
-  useEffect(() => {
-    if (!enabled || !alertsReady) {
+    if (!enabled || !audioReady) {
       return;
     }
 
@@ -85,15 +85,5 @@ export function useKitchenOrderSoundAlerts(orders: KitchenOrder[], enabled: bool
     if (hasNew) {
       void playKitchenOrderAlert(alertStyle, [...newStations]);
     }
-  }, [alertStyle, alertsReady, enabled, pendingSignature]);
-
-  async function unlockAudio() {
-    await unlockKitchenSound();
-    await unlockKitchenVoice();
-    setAlertsReady(true);
-    const previewStations = [...new Set(orders.map((order) => order.station))];
-    await playKitchenOrderAlert(alertStyle, previewStations.length ? previewStations : ['KITCHEN']);
-  }
-
-  return { audioReady: alertsReady, unlockAudio, voiceSupported: isKitchenVoiceSupported() };
+  }, [alertStyle, audioReady, enabled, pendingSignature]);
 }

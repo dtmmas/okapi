@@ -98,6 +98,9 @@ enum PreparationStatus {
 
 model Tenant {
   stationLayout String @default("SEPARATE") @db.VarChar(24)
+  kitchenSoundAlerts Boolean @default(true)
+  kitchenSmartReminders Boolean @default(true)
+  kitchenAlertStyle String @default("both") @db.VarChar(16)
   address   String? @db.VarChar(250)
   phone     String? @db.VarChar(40)
   slogan    String? @db.VarChar(160)

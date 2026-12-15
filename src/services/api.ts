@@ -419,10 +419,10 @@ export function createCounterOrder(payload: {
   });
 }
 
-export function assignCounterOrderTable(orderId: number, tableId: number) {
+export function assignCounterOrderTable(orderId: number, tableId: number, allowSharedCounterTable = false) {
   return apiRequest<{ success: true; tableCode: string; area: string }>(`/api/v1/orders/${orderId}/counter-table`, {
     method: 'POST',
-    body: JSON.stringify({ tableId }),
+    body: JSON.stringify({ tableId, allowSharedCounterTable }),
   });
 }
 

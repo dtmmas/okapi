@@ -13,7 +13,7 @@ const roles: Record<RoleCode, string> = {
 
 export function ActiveUserLabel({ height = 'h-11' }: { height?: 'h-11' | 'h-12' | 'h-11 sm:h-12 lg:h-14' }) {
   const user = useSessionStore(state => state.token ? state.user : null);
-  const branch = useSessionStore(state => state.snapshot?.branches.find(b => b.id === user?.branchId)?.name);
+  const branch = useSessionStore((state) => state.snapshot?.branches?.find((b) => b.id === user?.branchId)?.name);
   const kiosk = useMatch('/kiosk/*');
   const preparationScreen = useMatch('/kds');
   const logout = useSessionStore(state => state.logout);

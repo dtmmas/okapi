@@ -11,6 +11,7 @@ export type RoleCode =
 
 export type PermissionCode =
   | 'KIOSK_ONLY'
+  | 'KIOSK_USE'
   | 'DASHBOARD_VIEW'
   | 'POS_USE'
   | 'POS_TABLE_ORDER'
@@ -186,6 +187,9 @@ export type RestaurantTable = {
     orderId: number;
     code: string;
     customerName: string;
+    canReleaseTable: boolean;
+    kitchenPendingItems: number;
+    kitchenStatusLabel: string;
   };
   reservation?: import('../../shared/table-reservation').TableReservationInfo;
 };
@@ -422,6 +426,9 @@ export type RestaurantSnapshot = {
     currencyCode: string;
     currencySymbol: string;
     logoData?: string | null;
+    kitchenSoundAlerts?: boolean;
+    kitchenSmartReminders?: boolean;
+    kitchenAlertStyle?: 'chime' | 'voice' | 'both';
   };
   branches: Array<{
     id: number;

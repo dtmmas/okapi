@@ -9,6 +9,7 @@ import { printReceipt } from '@/lib/printing/print-service';
 import { buildCustomerDisplayFromCartLines, useSunmiCustomerDisplaySync } from '@/lib/sunmi/customer-display';
 import { receiptItemNote } from '@/lib/printing/receipt-builders';
 import { StatusBadge } from '@/components/StatusBadge';
+import { posTableHasActiveSession } from '@/lib/pos-table-session';
 import { canReturnToCashierFromPos } from '@/lib/user-permissions';
 import { isMenuSectionVisibleInPos } from '@/lib/menu-sections';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
@@ -422,7 +423,7 @@ export default function PosMenuPage() {
       return;
     }
 
-    if (!customerName.trim() && !activeOrder) {
+    if (!customerName.trim() && !posTableHasActiveSession(selectedTable, activeOrder)) {
       navigate('/pos/cliente');
       return;
     }

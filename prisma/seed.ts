@@ -113,6 +113,14 @@ async function main() {
         email: 'pasteleria@restaurante.gt',
         passwordHash: bcrypt.hashSync('Pastel123*', 8),
       },
+      {
+        tenantId: tenant.id,
+        branchId: jacaltenango.id,
+        role: RoleCode.KIOSK,
+        name: 'Kiosko',
+        email: 'kiosko@restaurante.gt',
+        passwordHash: bcrypt.hashSync('Kiosko123*', 8),
+      },
     ],
   });
 

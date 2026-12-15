@@ -11,6 +11,7 @@ import DashboardPage from '@/pages/DashboardPage';
 import PosTablesPage from '@/pages/pos/PosTablesPage';
 import PosCustomerPage from '@/pages/pos/PosCustomerPage';
 import PosMenuPage from '@/pages/pos/PosMenuPage';
+import { canAccessKiosk } from '@/lib/kiosk-access';
 import KioskPage from '@/pages/kiosk/KioskPage';
 import CashierTablesPage from '@/pages/cashier/CashierTablesPage';
 import CashierCheckoutPage from '@/pages/cashier/CashierCheckoutPage';
@@ -264,7 +265,7 @@ function FullscreenLayout() {
     return <Navigate to={getPostLoginPath(user)} replace />;
   }
 
-  if (location.pathname.startsWith('/kiosk') && !user.permissions.includes('KIOSK_ONLY') && !user.permissions.includes('POS_USE')) {
+  if (location.pathname.startsWith('/kiosk') && !canAccessKiosk(user.permissions)) {
     return <Navigate to={getPostLoginPath(user)} replace />;
   }
 
@@ -402,6 +403,7 @@ function LoginRoute() {
   const user = useSessionStore(state => state.user);
   const [startedSignedOut] = useState(() => !token);
   if (!token) return <LoginPage />;
+  if (user?.permissions.includes('KIOSK_ONLY')) return <Navigate to="/kiosk" replace />;
   if (!startedSignedOut || !user) return <Navigate to="/" replace />;
 
   return (

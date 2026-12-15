@@ -1,6 +1,6 @@
 import { LogOut, Wallet } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { AppIcon } from '@/components/AppIcon';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { AdminPanelBackButton } from '@/components/AdminPanelBackButton';
@@ -11,6 +11,9 @@ import { TableStatusControl } from '@/components/TableReservationDetails';
 import { useTableRefresh } from '@/hooks/useTableRefresh';
 import { getAreaIcon } from '@/lib/area-icons';
 import { canReturnToCashierFromPos } from '@/lib/user-permissions';
+import { CounterHoldTableActions } from '@/components/CounterHoldTableActions';
+import { useConfirmDialog } from '@/hooks/useConfirmDialog';
+import { defaultPosCustomerName, occupiedTableAddOrderDialog } from '@/lib/pos-table-session';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
 import { releaseCounterTable } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
@@ -18,6 +21,7 @@ import { usePosWizardStore } from '@/store/usePosWizardStore';
 
 export default function PosTablesPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useSessionStore((state) => state.user);
   const showReturnToCashier = user ? canReturnToCashierFromPos(user.permissions) : false;
   const logout = useSessionStore((state) => state.logout);
@@ -30,6 +34,7 @@ export default function PosTablesPage() {
   const clearCart = usePosWizardStore((state) => state.clearCart);
   const [activeArea, setActiveArea] = useState<string>('');
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const { ask, dialog: confirmDialog } = useConfirmDialog();
 
   useTableRefresh(refreshSnapshot);
 
@@ -66,7 +71,7 @@ export default function PosTablesPage() {
     return counts;
   }, [activeOrders, tables]);
 
-  function handleSelect(tableId: number) {
+  async function handleSelect(tableId: number, options?: { skipOccupiedConfirm?: boolean }) {
     const table = tables.find((item) => item.id === tableId);
     if (!table) {
       return;
@@ -82,18 +87,58 @@ export default function PosTablesPage() {
 
     clearCart();
     setTable(tableId);
-    setCustomer({ name: order?.customerName ?? '', phone: '' });
 
     if (order) {
+      setCustomer({ name: defaultPosCustomerName(table, order), phone: '' });
       navigate('/pos/menu');
       return;
     }
 
+    if (!options?.skipOccupiedConfirm && (table.counterHold || table.status === 'OCCUPIED')) {
+      if (!(await ask(occupiedTableAddOrderDialog(table)))) {
+        return;
+      }
+      setCustomer({ name: defaultPosCustomerName(table, order), phone: '' });
+      navigate('/pos/menu');
+      return;
+    }
+
+    setCustomer({ name: '', phone: '' });
     navigate('/pos/cliente');
   }
 
-  async function releaseCounterSeat(tableId: number, tableCode: string) {
-    if (!window.confirm(`¿El cliente de la mesa ${tableCode} se retiró? La mesa se cierra y queda registrado a tu nombre.`)) return;
+  const preselectDoneRef = useRef(false);
+  useEffect(() => {
+    if (preselectDoneRef.current) return;
+    const navigationState = location.state as { preselectTableId?: number; skipOccupiedConfirm?: boolean } | null;
+    const preselectTableId = navigationState?.preselectTableId;
+    if (!preselectTableId || !tables.length) return;
+    preselectDoneRef.current = true;
+    void handleSelect(preselectTableId, { skipOccupiedConfirm: navigationState?.skipOccupiedConfirm });
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate, tables]);
+
+  async function releaseCounterSeat(
+    tableId: number,
+    tableCode: string,
+    counterHold?: { canReleaseTable: boolean; kitchenStatusLabel: string },
+  ) {
+    if (counterHold && !counterHold.canReleaseTable) {
+      setSelectionError(counterHold.kitchenStatusLabel);
+      return;
+    }
+    if (
+      !(await ask({
+        title: 'Liberar mesa',
+        message: `Mesa ${tableCode}`,
+        detail: '¿El cliente se retiró? La mesa se cierra y queda registrado a tu nombre.',
+        confirmLabel: 'Sí, liberar mesa',
+        cancelLabel: 'Cancelar',
+        tone: 'danger',
+      }))
+    ) {
+      return;
+    }
     try {
       const result = await releaseCounterTable(tableId);
       await refreshSnapshot();
@@ -215,14 +260,21 @@ export default function PosTablesPage() {
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-center text-[10px] font-semibold text-slate-950 dark:border-white/8 dark:bg-black/20 dark:text-white sm:text-[11px]">
                     {order?.code ?? (table.counterHold ? `Caja pagada · ${table.counterHold.code}` : 'Sin orden')}
                   </div>
-                  {table.counterHold && !order ? (
-                    <button
-                      type="button"
-                      onClick={() => void releaseCounterSeat(table.id, table.code)}
-                      className="pointer-events-auto relative z-20 h-9 w-full rounded-xl border border-rose-300 text-[11px] font-semibold text-rose-800"
-                    >
-                      Cliente se retiró
-                    </button>
+                  {order && table.counterHold ? (
+                    <p className="pointer-events-none text-[10px] font-semibold text-violet-800 dark:text-violet-200">
+                      Cuenta mesero activa · {order.code}
+                    </p>
+                  ) : null}
+                  {table.counterHold ? (
+                    <div className="pointer-events-auto relative z-20">
+                      <CounterHoldTableActions
+                        table={table}
+                        compact
+                        showAddOrder={false}
+                        onAddOrder={() => undefined}
+                        onRelease={() => void releaseCounterSeat(table.id, table.code, table.counterHold)}
+                      />
+                    </div>
                   ) : null}
                 </div>
               </div>
@@ -235,6 +287,7 @@ export default function PosTablesPage() {
           </div>
         )}
       </main>
+      {confirmDialog}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LayoutDashboard, ShoppingCart, UtensilsCrossed, ChefHat, Wallet, Boxes, Users, Bike, BarChart3, Settings, ShieldCheck, X, ChevronRight, ClipboardList, Store, MonitorSmartphone } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AppIcon, type IconComponent } from '@/components/AppIcon';
+import { canAccessKiosk } from '@/lib/kiosk-access';
 import { buildMenuSectionRoots } from '@/lib/menu-sections';
 import type { PermissionCode } from '@/types/restaurant';
 import type { MenuCategory } from '@/types/restaurant';
@@ -21,7 +22,7 @@ const items: Array<{
 }> = [
   { to: '/dashboard', label: 'Panel', icon: LayoutDashboard, permission: 'DASHBOARD_VIEW' },
   { to: '/pos', label: 'Punto de venta', icon: ShoppingCart, permission: 'POS_USE' },
-  { to: '/kiosk', label: 'Kiosko', icon: MonitorSmartphone, permission: 'POS_USE' },
+  { to: '/kiosk', label: 'Kiosko', icon: MonitorSmartphone },
   {
     to: '/mesas',
     label: 'Mesas',
@@ -95,7 +96,10 @@ export function Sidebar({ permissions, brandName, logoData, menuCategories, mobi
     }));
 
     return items
-      .filter((item) => !item.permission || permissions.includes(item.permission))
+      .filter((item) => {
+        if (item.to === '/kiosk') return canAccessKiosk(permissions);
+        return !item.permission || permissions.includes(item.permission);
+      })
       .map((item) =>
         item.to === '/menu'
           ? {

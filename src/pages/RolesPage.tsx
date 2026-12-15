@@ -243,6 +243,21 @@ export default function RolesPage() {
               </label>
             </div>
 
+            {editor.role === 'KIOSK' ? (
+              <div className="rounded-[24px] border border-amber-300/30 bg-amber-300/10 px-5 py-4 text-sm text-amber-950 dark:text-amber-50">
+                <p className="font-semibold">Terminal de autoservicio</p>
+                <p className="mt-2 text-slate-700 dark:text-zinc-200">
+                  El rol <strong>Kiosco</strong> usa el permiso exclusivo <strong>KIOSK_ONLY</strong> (solo pantalla de kiosko, sin panel ni caja).
+                  No aparece en la lista inferior para evitar mezclarlo con otros permisos.
+                </p>
+                <p className="mt-2 text-slate-600 dark:text-zinc-400">
+                  Para habilitar el kiosko en cajero u otros perfiles, activa <strong>Kiosko autoservicio</strong> (<code className="text-xs">KIOSK_USE</code>)
+                  en ese rol.
+                </p>
+              </div>
+            ) : null}
+
+            {editor.role !== 'KIOSK' ? (
             <div className="grid gap-4 2xl:grid-cols-2">
               {permissionGroups.map((group) => (
                 <section key={group.key} className="rounded-[24px] border border-slate-200/80 bg-slate-50/80 p-5 dark:border-white/10 dark:bg-black/20">
@@ -276,6 +291,7 @@ export default function RolesPage() {
                 </section>
               ))}
             </div>
+            ) : null}
           </div>
         ) : null}
       </Panel>

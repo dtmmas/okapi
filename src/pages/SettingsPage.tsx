@@ -18,6 +18,7 @@ import {
   type BackupMode,
 } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
+import type { KitchenAlertStyle } from '@/lib/kitchen/kitchen-order-alert';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -28,6 +29,9 @@ export default function SettingsPage() {
   const logout = useSessionStore((state) => state.logout);
   const [name, setName] = useState('');
   const [stationLayout, setStationLayout] = useState('SEPARATE');
+  const [kitchenSoundAlerts, setKitchenSoundAlerts] = useState(true);
+  const [kitchenSmartReminders, setKitchenSmartReminders] = useState(true);
+  const [kitchenAlertStyle, setKitchenAlertStyle] = useState<KitchenAlertStyle>('both');
   const [companyDetails, setCompanyDetails] = useState({ address: '', phone: '', slogan: '' });
   const [currencyCode, setCurrencyCode] = useState('GTQ');
   const [currencySymbol, setCurrencySymbol] = useState('Q');
@@ -100,6 +104,9 @@ export default function SettingsPage() {
         setCurrencyCode(brand.currencyCode);
         setCurrencySymbol(brand.currencySymbol);
         setLogoData(brand.logoData ?? null);
+        setKitchenSoundAlerts(brand.kitchenSoundAlerts ?? true);
+        setKitchenSmartReminders(brand.kitchenSmartReminders ?? true);
+        setKitchenAlertStyle(brand.kitchenAlertStyle ?? 'both');
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'No fue posible cargar la configuracion.');
@@ -344,6 +351,9 @@ export default function SettingsPage() {
         currencyCode,
         currencySymbol,
         logoData,
+        kitchenSoundAlerts,
+        kitchenSmartReminders,
+        kitchenAlertStyle,
       });
       await refreshSnapshot();
       setSuccess('Configuracion guardada.');
@@ -412,6 +422,54 @@ export default function SettingsPage() {
               </select>
               <span className="mt-1 block text-xs">Los usuarios de las áreas unidas ven y atienden las mismas comandas. Las demás áreas siguen separadas.</span>
             </label>
+            <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+              <legend className="px-1 text-sm font-semibold text-slate-900 dark:text-white">Comandas y KDS</legend>
+              <p className="text-xs text-slate-600 dark:text-zinc-400">
+                Las pantallas de comandas solo muestran audio si activas estas opciones. Cocina y cajero no pueden cambiarlas desde la pantalla de comanda.
+              </p>
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 rounded border-slate-300"
+                  checked={kitchenSoundAlerts}
+                  onChange={(event) => setKitchenSoundAlerts(event.target.checked)}
+                />
+                <span>
+                  <span className="font-semibold text-slate-900 dark:text-white">Sonido al entrar comanda nueva</span>
+                  <span className="mt-0.5 block text-xs text-slate-600 dark:text-zinc-400">
+                    Tono y/o voz por área cuando llega un platillo pendiente.
+                  </span>
+                </span>
+              </label>
+              {kitchenSoundAlerts ? (
+                <label className="block text-sm">
+                  Tipo de alerta
+                  <select
+                    value={kitchenAlertStyle}
+                    onChange={(event) => setKitchenAlertStyle(event.target.value as KitchenAlertStyle)}
+                    className="mt-2 h-11 w-full rounded-2xl border px-4 dark:bg-zinc-900"
+                  >
+                    <option value="voice">Voz por área (cocina / barra / pastelería)</option>
+                    <option value="both">Voz + tono</option>
+                    <option value="chime">Solo tono</option>
+                  </select>
+                </label>
+              ) : null}
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 rounded border-slate-300"
+                  checked={kitchenSmartReminders}
+                  onChange={(event) => setKitchenSmartReminders(event.target.checked)}
+                />
+                <span>
+                  <span className="font-semibold text-slate-900 dark:text-white">Asistente y recordatorios por voz</span>
+                  <span className="mt-0.5 block text-xs text-slate-600 dark:text-zinc-400">
+                    Avisa si falta iniciar (3 min), si tarda en preparación (12 min) o si está listo sin entregar (8 min). También resalta la tarjeta en pantalla.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
             <label className="block">
               <span className="mb-2 block text-sm text-slate-600 dark:text-zinc-400">Nombre del restaurante</span>
               <input

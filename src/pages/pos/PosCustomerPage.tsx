@@ -5,6 +5,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { AdminPanelBackButton } from '@/components/AdminPanelBackButton';
 import { normalizePhone } from '@/lib/customers';
+import { defaultPosCustomerName, posTableHasActiveSession } from '@/lib/pos-table-session';
 import { usePosWizardStore } from '@/store/usePosWizardStore';
 import { useSessionStore } from '@/store/useSessionStore';
 
@@ -33,19 +34,20 @@ export default function PosCustomerPage() {
   }, [activeOrders, table]);
 
   useEffect(() => {
-    if (!activeOrder) {
+    if (!table || !posTableHasActiveSession(table, activeOrder)) {
       return;
     }
 
-    if (!customerName.trim()) {
+    const resolvedName = defaultPosCustomerName(table, activeOrder);
+    if (!customerName.trim() && resolvedName) {
       setCustomer({
-        name: activeOrder.customerName,
+        name: resolvedName,
         phone: '',
       });
     }
 
     navigate('/pos/menu', { replace: true });
-  }, [activeOrder, customerName, navigate, setCustomer]);
+  }, [activeOrder, customerName, navigate, setCustomer, table]);
 
   const normalizedPhone = useMemo(() => normalizePhone(customerPhone), [customerPhone]);
 

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import multer from 'multer';
 import { Router } from 'express';
 import { z } from 'zod';
+import { buildKioskBootstrapSnapshot } from '../lib/kiosk-bootstrap.js';
 import { layouts } from '../lib/station-groups.js';
 import { requireAuth, requireAuthJwt, requireAnyPermission, requireCreateOrderAccess, requirePermissions, type ApiRequest } from '../lib/auth.js';
 import { buildMenuUploadUrl, menuUploadsDir } from '../lib/uploads.js';
@@ -196,10 +197,10 @@ router.get('/bootstrap', requireAuth, async (req: ApiRequest, res) => {
   try {
     const snapshot = await getBootstrapSnapshot(req.authUser);
     if (req.authUser.permissions.includes('KIOSK_ONLY')) {
-      const { brand, menuCategories, menuProducts } = snapshot;
-      const tables = snapshot.tables.filter(t => t.branchId === req.authUser.branchId)
-        .map(({ id, code, area, capacity, status }) => ({ id, code, area, capacity, status }));
-      return res.json({ success: true, data: { brand, menuCategories, menuProducts, tables } });
+      return res.json({
+        success: true,
+        data: buildKioskBootstrapSnapshot(snapshot, req.authUser.branchId),
+      });
     }
     res.json({
       success: true,
@@ -417,6 +418,9 @@ router.put('/settings/brand', requireAuth, requirePermissions(['SETTINGS_MANAGE'
       slogan: z.string().trim().max(160).optional(),
       stationLayout: z.enum(layouts).optional(),
       logoData: z.string().nullable().optional(),
+      kitchenSoundAlerts: z.boolean().optional(),
+      kitchenSmartReminders: z.boolean().optional(),
+      kitchenAlertStyle: z.enum(['chime', 'voice', 'both']).optional(),
     });
     const payload = schema.parse(req.body) as Parameters<typeof updateBrandForUser>[1];
     const brand = await updateBrandForUser(req.authUser, payload);
@@ -579,8 +583,9 @@ router.post('/orders/:orderId/counter-table', requireAuth, requirePermissions(['
   try {
     const orderId = Number(req.params.orderId);
     const tableId = Number(req.body?.tableId);
+    const allowSharedCounterTable = Boolean(req.body?.allowSharedCounterTable);
     if (!orderId || !tableId) return res.status(400).json({ success: false, message: 'Mesa inválida.' });
-    const result = await assignCounterOrderTableForUser(req.authUser, { orderId, tableId });
+    const result = await assignCounterOrderTableForUser(req.authUser, { orderId, tableId, allowSharedCounterTable });
     return res.json({ success: true, data: result });
   } catch (error) {
     return res.status(400).json({ success: false, message: error instanceof Error ? error.message : 'No fue posible asignar la mesa.' });

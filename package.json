@@ -17,6 +17,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "auth:reset-demo": "tsx scripts/reset-demo-passwords.ts",
+    "auth:ensure-kiosk": "tsx scripts/ensure-kiosk-access.ts",
     "migrate:emails": "tsx scripts/migrate-emails-to-gt.ts"
   },
   "dependencies": {

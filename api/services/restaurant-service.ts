@@ -228,7 +228,10 @@ export async function updateRoleProfileForUser(
   const name = String(payload.name ?? '').trim();
   const description = String(payload.description ?? '').trim();
   const sortOrder = Math.max(0, Math.trunc(payload.sortOrder));
-  const permissions = normalizePermissions(payload.permissions ?? []);
+  const permissions =
+    payload.role === 'KIOSK'
+      ? (['KIOSK_ONLY'] as AuthUser['permissions'])
+      : normalizePermissions(payload.permissions ?? []);
 
   if (name.length < 2 || name.length > 60) {
     throw new Error('El nombre del rol debe tener entre 2 y 60 caracteres.');
@@ -611,6 +614,77 @@ function toKitchenStatus(status: PrismaPreparationStatus): KitchenOrder['status'
   return 'PENDING';
 }
 
+function normalizeKitchenAlertStyle(value: string | null | undefined): RestaurantSnapshot['brand']['kitchenAlertStyle'] {
+  const raw = String(value ?? '').toLowerCase();
+  if (raw === 'chime' || raw === 'voice' || raw === 'both') {
+    return raw;
+  }
+  return 'both';
+}
+
+function summarizeCounterHoldKitchen(order: { items: Array<{ status: PrismaPreparationStatus }> }) {
+  const pending = order.items.filter((item) => toKitchenStatus(item.status) !== 'DELIVERED').length;
+  return {
+    canReleaseTable: pending === 0,
+    kitchenPendingItems: pending,
+    kitchenStatusLabel:
+      pending === 0
+        ? 'Comanda entregada'
+        : pending === 1
+          ? 'Falta 1 platillo por entregar en comanda'
+          : `Faltan ${pending} platillos por entregar en comanda`,
+  };
+}
+
+function summarizeCounterHoldsForTable(
+  orders: Array<{
+    id: number;
+    code: string;
+    customer?: { name: string } | null;
+    items: Array<{ status: PrismaPreparationStatus }>;
+  }>,
+): NonNullable<RestaurantTable['counterHold']> | null {
+  if (!orders.length) {
+    return null;
+  }
+
+  const sorted = orders.slice().sort((left, right) => right.id - left.id);
+  const primary = sorted[0];
+  let kitchenPendingItems = 0;
+  let ordersWithPendingKitchen = 0;
+
+  for (const order of orders) {
+    const pending = order.items.filter((item) => toKitchenStatus(item.status) !== 'DELIVERED').length;
+    kitchenPendingItems += pending;
+    if (pending > 0) {
+      ordersWithPendingKitchen += 1;
+    }
+  }
+
+  const multipleOrders = orders.length > 1;
+  const kitchenStatusLabel =
+    kitchenPendingItems === 0
+      ? multipleOrders
+        ? `Todas las comandas entregadas (${orders.length} pedidos)`
+        : 'Comanda entregada'
+      : multipleOrders
+        ? ordersWithPendingKitchen === 1
+          ? `Faltan ${kitchenPendingItems} platillos por entregar · 1 pedido con comanda pendiente`
+          : `Faltan ${kitchenPendingItems} platillos por entregar · ${ordersWithPendingKitchen} pedidos con comanda pendiente`
+        : kitchenPendingItems === 1
+          ? 'Falta 1 platillo por entregar en comanda'
+          : `Faltan ${kitchenPendingItems} platillos por entregar en comanda`;
+
+  return {
+    orderId: primary.id,
+    code: multipleOrders ? `${primary.code} (+${orders.length - 1})` : primary.code,
+    customerName: primary.customer?.name ?? 'Consumidor final',
+    canReleaseTable: kitchenPendingItems === 0,
+    kitchenPendingItems,
+    kitchenStatusLabel,
+  };
+}
+
 function toPreparationStatus(status: KitchenOrder['status']) {
   if (status === 'DELIVERED') {
     return 'DELIVERED' as unknown as PrismaPreparationStatus;
@@ -977,6 +1051,9 @@ async function buildDatabaseSnapshot(tenantId: number, branchId: number | null, 
     currencyCode,
     currencySymbol,
     logoData: tenantRow?.logoData ?? restaurantSnapshot.brand.logoData ?? null,
+    kitchenSoundAlerts: tenantRow?.kitchenSoundAlerts ?? restaurantSnapshot.brand.kitchenSoundAlerts ?? true,
+    kitchenSmartReminders: tenantRow?.kitchenSmartReminders ?? restaurantSnapshot.brand.kitchenSmartReminders ?? true,
+    kitchenAlertStyle: normalizeKitchenAlertStyle(tenantRow?.kitchenAlertStyle ?? restaurantSnapshot.brand.kitchenAlertStyle),
   } satisfies RestaurantSnapshot['brand'];
 
   const branches: Branch[] = branchRows.map((branch) => ({
@@ -1056,14 +1133,19 @@ async function buildDatabaseSnapshot(tenantId: number, branchId: number | null, 
   });
 
   const activeOrders = orders.filter((order) => ['OPEN', 'IN_PREPARATION', 'READY', 'SERVED'].includes(order.status) && order.pendingAmount > 0);
-  const counterHoldByTableId = new Map<number, NonNullable<RestaurantTable['counterHold']>>();
+  const counterHoldOrdersByTableId = new Map<number, typeof orderRows>();
   for (const order of orderRows) {
     if (order.holdsTable && order.tableId && order.status === 'PAID') {
-      counterHoldByTableId.set(order.tableId, {
-        orderId: order.id,
-        code: order.code,
-        customerName: order.customer?.name ?? 'Consumidor final',
-      });
+      const bucket = counterHoldOrdersByTableId.get(order.tableId) ?? [];
+      bucket.push(order);
+      counterHoldOrdersByTableId.set(order.tableId, bucket);
+    }
+  }
+  const counterHoldByTableId = new Map<number, NonNullable<RestaurantTable['counterHold']>>();
+  for (const [tableId, heldOrders] of counterHoldOrdersByTableId) {
+    const summary = summarizeCounterHoldsForTable(heldOrders);
+    if (summary) {
+      counterHoldByTableId.set(tableId, summary);
     }
   }
   const unassignedCounterSince = Date.now() - 18 * 60 * 60 * 1000;
@@ -1369,12 +1451,27 @@ export async function getBrandForUser(user: SanitizedAuthUser): Promise<Restaura
     currencyCode: tenant.currencyCode ?? restaurantSnapshot.brand.currencyCode,
     currencySymbol: tenant.currencySymbol ?? restaurantSnapshot.brand.currencySymbol,
     logoData: tenant.logoData ?? null,
+    kitchenSoundAlerts: tenant.kitchenSoundAlerts,
+    kitchenSmartReminders: tenant.kitchenSmartReminders,
+    kitchenAlertStyle: normalizeKitchenAlertStyle(tenant.kitchenAlertStyle),
   };
 }
 
 export async function updateBrandForUser(
   user: SanitizedAuthUser,
-  payload: { name: string; currencyCode: string; currencySymbol: string; logoData?: string | null; address?: string; phone?: string; slogan?: string; stationLayout?: string },
+  payload: {
+    name: string;
+    currencyCode: string;
+    currencySymbol: string;
+    logoData?: string | null;
+    address?: string;
+    phone?: string;
+    slogan?: string;
+    stationLayout?: string;
+    kitchenSoundAlerts?: boolean;
+    kitchenSmartReminders?: boolean;
+    kitchenAlertStyle?: string;
+  },
 ): Promise<RestaurantSnapshot['brand']> {
   if (!(await canUseDatabase())) {
     throw new Error('Base de datos no disponible.');
@@ -1401,6 +1498,8 @@ export async function updateBrandForUser(
     throw new Error('El logo es muy grande.');
   }
 
+  const kitchenAlertStyle = normalizeKitchenAlertStyle(payload.kitchenAlertStyle);
+
   const tenant = await prisma.tenant.update({
     where: { id: user.tenantId },
     data: {
@@ -1412,6 +1511,9 @@ export async function updateBrandForUser(
       stationLayout: payload.stationLayout,
       phone: payload.phone?.trim(),
       slogan: payload.slogan?.trim(),
+      ...(typeof payload.kitchenSoundAlerts === 'boolean' ? { kitchenSoundAlerts: payload.kitchenSoundAlerts } : {}),
+      ...(typeof payload.kitchenSmartReminders === 'boolean' ? { kitchenSmartReminders: payload.kitchenSmartReminders } : {}),
+      ...(payload.kitchenAlertStyle !== undefined ? { kitchenAlertStyle } : {}),
     },
   });
 
@@ -1424,6 +1526,9 @@ export async function updateBrandForUser(
     currencyCode: tenant.currencyCode ?? restaurantSnapshot.brand.currencyCode,
     currencySymbol: tenant.currencySymbol ?? restaurantSnapshot.brand.currencySymbol,
     logoData: tenant.logoData ?? null,
+    kitchenSoundAlerts: tenant.kitchenSoundAlerts,
+    kitchenSmartReminders: tenant.kitchenSmartReminders,
+    kitchenAlertStyle: normalizeKitchenAlertStyle(tenant.kitchenAlertStyle),
   };
 }
 
@@ -3384,7 +3489,10 @@ export async function createCounterOrderForUser(
   };
 }
 
-export async function assignCounterOrderTableForUser(user: SanitizedAuthUser, payload: { orderId: number; tableId: number }) {
+export async function assignCounterOrderTableForUser(
+  user: SanitizedAuthUser,
+  payload: { orderId: number; tableId: number; allowSharedCounterTable?: boolean },
+) {
   if (!(await canUseDatabase())) throw new Error('Base de datos no disponible.');
   if (!user.permissions.includes('CASH_MANAGE')) throw new Error('No tienes permisos para asignar la mesa.');
 
@@ -3403,18 +3511,26 @@ export async function assignCounterOrderTableForUser(user: SanitizedAuthUser, pa
     });
     if (!table) throw new Error('Mesa no disponible.');
     if (table.status === PrismaTableStatus.RESERVED) throw new Error('La mesa está reservada.');
-    const busy = await tx.order.findFirst({
+
+    const waiterOpen = await tx.order.findFirst({
       where: {
         tenantId: user.tenantId,
         tableId: table.id,
-        OR: [
-          { holdsTable: true },
-          { status: { in: [PrismaOrderStatus.OPEN, PrismaOrderStatus.IN_PREPARATION, PrismaOrderStatus.READY, PrismaOrderStatus.SERVED] } },
-        ],
+        status: { in: [PrismaOrderStatus.OPEN, PrismaOrderStatus.IN_PREPARATION, PrismaOrderStatus.READY, PrismaOrderStatus.SERVED] },
       },
       select: { id: true },
     });
-    if (busy) throw new Error('Esa mesa ya está ocupada.');
+    if (waiterOpen) {
+      throw new Error('Esta mesa tiene una cuenta del mesero abierta. Cobra desde Mesas.');
+    }
+
+    const counterHeld = await tx.order.findFirst({
+      where: { tenantId: user.tenantId, tableId: table.id, holdsTable: true, status: PrismaOrderStatus.PAID },
+      select: { id: true },
+    });
+    if (counterHeld && !payload.allowSharedCounterTable) {
+      throw new Error('Esa mesa ya tiene un cliente de mostrador. Confirma si deseas agregar otro pedido a la misma mesa.');
+    }
 
     await tx.order.update({ where: { id: order.id }, data: { tableId: table.id, holdsTable: true } });
     await tx.restaurantTable.update({ where: { id: table.id }, data: { status: PrismaTableStatus.OCCUPIED } });
@@ -3444,20 +3560,38 @@ export async function releaseCounterTableForUser(user: SanitizedAuthUser, payloa
     });
     if (active) throw new Error('Hay una cuenta del mesero abierta. Se cierra al cobrarla.');
 
-    const held = await tx.order.findFirst({
+    const heldOrders = await tx.order.findMany({
       where: { tenantId: user.tenantId, tableId: table.id, holdsTable: true, status: PrismaOrderStatus.PAID },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: 'asc' },
+      include: { items: { select: { status: true } } },
     });
-    if (!held) throw new Error('Esta mesa no tiene un cliente de mostrador por retirar.');
+    if (!heldOrders.length) throw new Error('Esta mesa no tiene un cliente de mostrador por retirar.');
 
-    await tx.order.update({ where: { id: held.id }, data: { holdsTable: false } });
+    for (const held of heldOrders) {
+      const pendingKitchen = held.items.filter((item) => toKitchenStatus(item.status) !== 'DELIVERED').length;
+      if (pendingKitchen > 0) {
+        throw new Error(
+          heldOrders.length > 1
+            ? `No se puede liberar la mesa: el pedido ${held.code} aún tiene ${pendingKitchen === 1 ? '1 platillo' : `${pendingKitchen} platillos`} sin entregar. Marque entregado en cocina, barra o pastelería.`
+            : pendingKitchen === 1
+              ? 'No se puede liberar la mesa: falta 1 platillo por entregar en comanda. Marque entregado en cocina, barra o pastelería.'
+              : `No se puede liberar la mesa: faltan ${pendingKitchen} platillos por entregar en comanda. Marque entregado en cocina, barra o pastelería.`,
+        );
+      }
+    }
+
+    await tx.order.updateMany({
+      where: { tenantId: user.tenantId, tableId: table.id, holdsTable: true, status: PrismaOrderStatus.PAID },
+      data: { holdsTable: false },
+    });
     await tx.restaurantTable.update({ where: { id: table.id }, data: { status: PrismaTableStatus.FREE } });
+    const heldCodes = heldOrders.map((order) => order.code).join(', ');
     await staffActivity(
       tx,
       user,
       table.branchId,
       'Cerró la mesa',
-      `Mesa ${table.code} · ${table.area} · Cliente se retiró · ${held.code}`,
+      `Mesa ${table.code} · ${table.area} · Cliente se retiró · ${heldCodes}`,
     );
     return { success: true, closedByName: user.name, closedByRole: user.role, tableCode: table.code, area: table.area };
   });
@@ -5374,6 +5508,7 @@ export function getDemoAccounts() {
     { role: 'Cocina', email: 'cocina@restaurante.gt', password: 'Cocina123*' },
     { role: 'Bar', email: 'bar@restaurante.gt', password: 'Bar123456*' },
     { role: 'Pastelería', email: 'pasteleria@restaurante.gt', password: 'Pastel123*' },
+    { role: 'Kiosko', email: 'kiosko@restaurante.gt', password: 'Kiosko123*' },
   ];
 }
 

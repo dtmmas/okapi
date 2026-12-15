@@ -11,6 +11,7 @@ const DEMO_ACCOUNTS = [
   { email: 'cocina@restaurante.gt', password: 'Cocina123*' },
   { email: 'bar@restaurante.gt', password: 'Bar123456*' },
   { email: 'pasteleria@restaurante.gt', password: 'Pastel123*' },
+  { email: 'kiosko@restaurante.gt', password: 'Kiosko123*' },
 ] as const;
 
 const prisma = new PrismaClient();

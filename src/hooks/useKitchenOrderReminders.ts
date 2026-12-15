@@ -3,24 +3,8 @@ import { collectKitchenReminderCandidates } from '@/lib/kitchen/kitchen-order-re
 import { speakNewKitchenOrderAnnouncement } from '@/lib/kitchen/kitchen-order-voice';
 import type { KitchenOrder } from '@/types/restaurant';
 
-const STORAGE_KEY = 'okapi-kitchen-smart-reminders';
 const COOLDOWN_MS = 3 * 60 * 1000;
 const CHECK_INTERVAL_MS = 45 * 1000;
-
-export function readKitchenRemindersEnabled() {
-  if (typeof window === 'undefined') {
-    return true;
-  }
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === null) {
-    return true;
-  }
-  return stored === '1';
-}
-
-export function writeKitchenRemindersEnabled(enabled: boolean) {
-  window.localStorage.setItem(STORAGE_KEY, enabled ? '1' : '0');
-}
 
 export function useKitchenOrderReminders(params: {
   orders: KitchenOrder[];
@@ -31,7 +15,7 @@ export function useKitchenOrderReminders(params: {
   const lastSpokenRef = useRef(new Map<string, number>());
 
   useEffect(() => {
-    if (!params.enabled || !params.alertsReady || !readKitchenRemindersEnabled()) {
+    if (!params.enabled || !params.alertsReady) {
       return;
     }
 

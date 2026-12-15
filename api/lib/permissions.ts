@@ -22,13 +22,22 @@ export const permissionCatalog: PermissionCatalogItem[] = [
     itemOrder: 1,
   },
   {
+    code: 'KIOSK_USE',
+    label: 'Kiosko autoservicio',
+    description: 'Permite abrir la pantalla de kiosko para que el cliente ordene solo (sin dar acceso completo al POS).',
+    category: 'OPERACION',
+    categoryLabel: 'Operación',
+    categoryOrder: 2,
+    itemOrder: 2,
+  },
+  {
     code: 'TABLES_MANAGE',
     label: 'Mesas',
     description: 'Permite gestionar áreas, mesas, reservas y movimientos de cuenta.',
     category: 'OPERACION',
     categoryLabel: 'Operación',
     categoryOrder: 2,
-    itemOrder: 2,
+    itemOrder: 3,
   },
   {
     code: 'KITCHEN_UPDATE',
@@ -37,7 +46,7 @@ export const permissionCatalog: PermissionCatalogItem[] = [
     category: 'OPERACION',
     categoryLabel: 'Operación',
     categoryOrder: 2,
-    itemOrder: 3,
+    itemOrder: 4,
   },
   {
     code: 'CASH_MANAGE',
@@ -118,7 +127,7 @@ export const defaultRoleProfiles: Record<RoleCode, RoleProfileSummary> = {
     name: 'Supervisor',
     description: 'Supervisa la operación, apoya caja y coordina el servicio.',
     sortOrder: 2,
-    permissions: ['DASHBOARD_VIEW', 'POS_USE', 'TABLES_MANAGE', 'KITCHEN_UPDATE', 'CASH_MANAGE', 'DELIVERY_MANAGE', 'REPORTS_VIEW'],
+    permissions: ['DASHBOARD_VIEW', 'POS_USE', 'KIOSK_USE', 'TABLES_MANAGE', 'KITCHEN_UPDATE', 'CASH_MANAGE', 'DELIVERY_MANAGE', 'REPORTS_VIEW'],
   },
   CASHIER: {
     role: 'CASHIER',
