@@ -19,6 +19,7 @@ import {
 } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
 import type { KitchenAlertStyle } from '@/lib/kitchen/kitchen-order-alert';
+import { WATERMARK_PREVIEW_TILE_SIZE, resolveWatermarkImageData, watermarkMosaicBackgroundStyle } from '@/lib/watermark';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -586,7 +587,9 @@ export default function SettingsPage() {
 
             <div>
               <p className="text-sm text-slate-600 dark:text-zinc-400">Marca de agua (fondo del sistema)</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">Imagen semitransparente centrada en login, panel y pantallas operativas.</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">
+                Mosaico en toda la pantalla: contorno oscuro en modo claro y claro en modo oscuro. Sin imagen propia se usa el patrón de cubiertos.
+              </p>
               <input
                 type="file"
                 accept="image/*"
@@ -618,23 +621,44 @@ export default function SettingsPage() {
                 className="mt-3 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 file:mr-4 file:rounded-xl file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-black/30 dark:text-white dark:file:bg-white/[0.06] dark:file:text-white dark:hover:bg-white/[0.04]"
               />
 
-              {watermarkData ? (
-                <div className="mt-4 overflow-hidden rounded-[24px] border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-black/20">
-                  <div className="relative flex items-center justify-center px-5 py-8">
+              <div className="mt-4 overflow-hidden rounded-[24px] border border-slate-200 dark:border-white/10">
+                <div className="grid grid-cols-2 gap-px bg-slate-200 dark:bg-white/10">
+                  <div className="relative h-32 overflow-hidden bg-white">
                     <div
-                      className="pointer-events-none h-32 w-full max-w-xs bg-center bg-no-repeat opacity-30"
-                      style={{ backgroundImage: `url(${JSON.stringify(watermarkData)})`, backgroundSize: 'contain' }}
+                      className={`pointer-events-none absolute inset-0 brightness-0 opacity-[0.12]`}
+                      style={watermarkMosaicBackgroundStyle(
+                        resolveWatermarkImageData(watermarkData),
+                        WATERMARK_PREVIEW_TILE_SIZE,
+                      )}
                     />
+                    <p className="absolute bottom-2 left-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Modo claro</p>
                   </div>
+                  <div className="relative h-32 overflow-hidden bg-[#07070a]">
+                    <div
+                      className={`pointer-events-none absolute inset-0 brightness-0 invert opacity-[0.14]`}
+                      style={watermarkMosaicBackgroundStyle(
+                        resolveWatermarkImageData(watermarkData),
+                        WATERMARK_PREVIEW_TILE_SIZE,
+                      )}
+                    />
+                    <p className="absolute bottom-2 left-2 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Modo oscuro</p>
+                  </div>
+                </div>
+                <p className="border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-white/10 dark:bg-black/20 dark:text-zinc-400">
+                  {watermarkData?.startsWith('data:image/')
+                    ? 'Vista previa con tu imagen (se adapta al tema activo en la app).'
+                    : 'Vista previa del mosaico predeterminado.'}
+                </p>
+                {watermarkData?.startsWith('data:image/') ? (
                   <button
                     type="button"
                     onClick={() => setWatermarkData(null)}
                     className="w-full border-t border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
                   >
-                    Quitar marca de agua
+                    Volver al mosaico predeterminado
                   </button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>
 
             {error ? <div className="rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-200">{error}</div> : null}

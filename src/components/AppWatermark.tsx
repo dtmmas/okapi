@@ -1,21 +1,23 @@
+import {
+  resolveWatermarkImageData,
+  WATERMARK_MOSAIC_TILE_SIZE,
+  WATERMARK_THEME_FILTER_CLASS,
+  watermarkMosaicBackgroundStyle,
+} from '@/lib/watermark';
+
 type AppWatermarkProps = {
   imageData?: string | null;
 };
 
-/** Marca de agua centrada en toda la app (configurable en Configuración). */
+/** Marca de agua en mosaico en toda la ventana (personalizable en Configuración). */
 export function AppWatermark({ imageData }: AppWatermarkProps) {
-  if (!imageData?.startsWith('data:image/')) {
-    return null;
-  }
+  const resolved = resolveWatermarkImageData(imageData);
 
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed inset-0 z-0 bg-center bg-no-repeat opacity-[0.07] dark:opacity-[0.05]"
-      style={{
-        backgroundImage: `url(${JSON.stringify(imageData)})`,
-        backgroundSize: 'min(75vw, 560px)',
-      }}
+      className={`pointer-events-none fixed inset-0 z-0 ${WATERMARK_THEME_FILTER_CLASS}`}
+      style={watermarkMosaicBackgroundStyle(resolved, WATERMARK_MOSAIC_TILE_SIZE)}
     />
   );
 }
