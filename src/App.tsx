@@ -403,15 +403,21 @@ function LoginRoute() {
   const user = useSessionStore(state => state.user);
   const [startedSignedOut] = useState(() => !token);
   if (!token) return <LoginPage />;
-  if (user?.permissions.includes('KIOSK_ONLY')) return <Navigate to="/kiosk" replace />;
+  if (user?.permissions?.includes('KIOSK_ONLY')) return <Navigate to="/kiosk" replace />;
   if (!startedSignedOut || !user) return <Navigate to="/" replace />;
 
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-50 p-6 text-center dark:bg-[#07070a]">
-      <section className="w-full max-w-md rounded-[32px] border border-slate-200 bg-white px-6 py-10 shadow-sm dark:border-white/10 dark:bg-zinc-900">
-        <h1 className="break-words font-display text-4xl text-slate-950 dark:text-white">Hola, {user.name}</h1>
-        <Link to={getPostLoginPath(user)} replace autoFocus
-          className="mt-8 inline-flex min-h-14 w-full items-center justify-center rounded-2xl bg-amber-400 px-5 text-lg font-semibold text-zinc-950">
+    <main className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8 dark:bg-[#07070a]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(251,146,60,0.14),_transparent_22%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_24%)]" />
+      <section className="relative w-full max-w-md rounded-[28px] border border-slate-200/80 bg-white/95 p-6 text-center shadow-[0_20px_80px_rgba(15,23,42,0.1)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04] sm:p-8">
+        <p className="text-xs uppercase tracking-[0.35em] text-amber-600 dark:text-amber-300">Bienvenido</p>
+        <h1 className="mt-3 break-words font-display text-3xl text-slate-950 dark:text-white">Hola, {user.name}</h1>
+        <Link
+          to={getPostLoginPath(user)}
+          replace
+          autoFocus
+          className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 text-sm font-semibold text-zinc-950 transition hover:scale-[1.01]"
+        >
           Toca para iniciar
         </Link>
       </section>

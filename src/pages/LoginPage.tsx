@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { getPostLoginPath } from '@/lib/session-routing';
+import { useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { AppIcon } from '@/components/AppIcon';
 import { applyBrowserBrand } from '@/lib/browser-brand';
@@ -9,7 +8,6 @@ import { getDemoAccounts, getPublicBrand, type DemoAccountHint } from '@/service
 
 export default function LoginPage() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { login, loading, error } = useSessionStore();
   const routeNotice = useMemo(() => {
     const state = location.state as { notice?: string } | null;
@@ -48,10 +46,6 @@ export default function LoginPage() {
 
     try {
       await login(email.trim().toLowerCase(), password.trim());
-      const sessionUser = useSessionStore.getState().user;
-      if (sessionUser) {
-        navigate(getPostLoginPath(sessionUser), { replace: true });
-      }
     } catch {
       return;
     }
