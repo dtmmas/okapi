@@ -466,6 +466,7 @@ export type RestaurantSnapshot = {
     currencyCode: string;
     currencySymbol: string;
     logoData?: string | null;
+    watermarkData?: string | null;
     kitchenSoundAlerts?: boolean;
     kitchenSmartReminders?: boolean;
     kitchenAlertStyle?: 'chime' | 'voice' | 'both';

@@ -109,6 +109,7 @@ model Tenant {
   currencyCode String @default("GTQ")
   currencySymbol String @default("Q")
   logoData  String?  @db.MediumText
+  watermarkData String? @db.MediumText
   createdAt DateTime @default(now())
   branches  Branch[]
   users     User[]

@@ -6,6 +6,7 @@ import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { CashierOccupiedTableCard } from '@/components/CashierOccupiedTableCard';
 import { CounterHoldTableActions } from '@/components/CounterHoldTableActions';
 import { NewOrderModeDialog } from '@/components/NewOrderModeDialog';
+import type { CounterServiceType } from '@/components/CounterServiceTypeDialog';
 import type { RestaurantTable } from '@/types/restaurant';
 import { getAreaIcon } from '@/lib/area-icons';
 import { getSortedAreas, normalizeAreaName, sortTablesInArea } from '@/lib/tables';
@@ -111,13 +112,14 @@ export default function CashierTablesPage() {
     [orderByTableCode, tables, user?.branchId],
   );
 
-  async function goCounterOrder(table?: RestaurantTable) {
+  async function goCounterOrder(table: RestaurantTable | undefined, serviceType: CounterServiceType) {
     if (table) {
       if (!(await ask(occupiedTableAddOrderDialog(table)))) {
         return;
       }
       navigate('/cashier/mostrador', {
         state: {
+          counterServiceType: 'DINE_IN' as const,
           counterTableId: table.id,
           counterTableCode: table.code,
           counterCustomerName: table.counterHold?.customerName,
@@ -125,7 +127,7 @@ export default function CashierTablesPage() {
       });
       return;
     }
-    navigate('/cashier/mostrador');
+    navigate('/cashier/mostrador', { state: { counterServiceType: serviceType } });
   }
 
   function goTableOrder(table?: RestaurantTable, fromModePicker = false) {
@@ -135,15 +137,14 @@ export default function CashierTablesPage() {
   }
 
   function openNewOrderMode(table?: RestaurantTable) {
-    if (canCounterOrder && canTableOrder) {
-      setOrderModeContext(table ? { table } : {});
-      return;
-    }
-    if (canTableOrder) {
+    if (canTableOrder && !canCounterOrder) {
       goTableOrder(table);
       return;
     }
-    void goCounterOrder(table);
+    if (canCounterOrder) {
+      setOrderModeContext(table ? { table } : {});
+      return;
+    }
   }
   const unassignedCounterOrders = useMemo(
     () => (snapshot?.unassignedCounterOrders ?? []).filter((order) => !user?.branchId || order.branchId === user.branchId),
@@ -346,13 +347,14 @@ export default function CashierTablesPage() {
       <NewOrderModeDialog
         open={orderModeContext !== null}
         tableCode={orderModeContext?.table?.code ?? null}
+        skipServiceStep={Boolean(orderModeContext?.table)}
         canCounterOrder={canCounterOrder}
         canTableOrder={canTableOrder}
         onClose={() => setOrderModeContext(null)}
-        onChooseCounter={() => {
+        onChooseCounter={(serviceType) => {
           const table = orderModeContext?.table;
           setOrderModeContext(null);
-          void goCounterOrder(table);
+          void goCounterOrder(table, serviceType);
         }}
         onChooseTable={() => {
           const table = orderModeContext?.table;

@@ -404,6 +404,7 @@ export function createOrUpdateOrder(payload: {
 export function createCounterOrder(payload: {
   customerName?: string;
   customerPhone?: string;
+  serviceType?: 'DINE_IN' | 'TAKE_OUT';
   payments: Array<{
     method: 'CASH' | 'CARD' | 'TRANSFER' | 'MIXED';
     amount: number;

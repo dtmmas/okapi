@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { AppWatermark } from '@/components/AppWatermark';
 import { Sidebar } from '@/components/Sidebar';
 import { Topbar } from '@/components/Topbar';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
@@ -130,9 +131,10 @@ function ProtectedLayout() {
   const currentBranch = snapshot.branches.find((branch) => branch.id === user.branchId);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-[#07070a] dark:text-white">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(251,146,60,0.10),_transparent_24%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_22%)] dark:bg-[radial-gradient(circle_at_top_left,_rgba(251,146,60,0.10),_transparent_24%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_22%)]" />
-      <div className="relative flex">
+    <div className="relative min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-[#07070a] dark:text-white">
+      <AppWatermark imageData={snapshot.brand.watermarkData} />
+      <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(circle_at_top_left,_rgba(251,146,60,0.10),_transparent_24%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_22%)] dark:bg-[radial-gradient(circle_at_top_left,_rgba(251,146,60,0.10),_transparent_24%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_22%)]" />
+      <div className="relative z-10 flex">
         <Sidebar
           permissions={user.permissions}
           brandName={snapshot.brand.name}
@@ -215,8 +217,9 @@ function FullscreenLayout() {
 
   if (loading || !user || !snapshot) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-600 dark:bg-[#07070a] dark:text-zinc-300">
-        Cargando POS...
+      <div className="relative flex min-h-screen items-center justify-center bg-slate-50 text-slate-600 dark:bg-[#07070a] dark:text-zinc-300">
+        <AppWatermark imageData={snapshot?.brand.watermarkData} />
+        <p className="relative z-10">Cargando POS...</p>
       </div>
     );
   }
@@ -269,7 +272,14 @@ function FullscreenLayout() {
     return <Navigate to={getPostLoginPath(user)} replace />;
   }
 
-  return <Outlet />;
+  return (
+    <div className="relative min-h-screen">
+      <AppWatermark imageData={snapshot.brand.watermarkData} />
+      <div className="relative z-10 min-h-screen">
+        <Outlet />
+      </div>
+    </div>
+  );
 }
 
 function HomeRedirect() {
@@ -401,6 +411,7 @@ function CashMovementsRoute() {
 function LoginRoute() {
   const token = useSessionStore(state => state.token);
   const user = useSessionStore(state => state.user);
+  const watermarkData = useSessionStore((state) => state.snapshot?.brand.watermarkData);
   const [startedSignedOut] = useState(() => !token);
   if (!token) return <LoginPage />;
   if (user?.permissions?.includes('KIOSK_ONLY')) return <Navigate to="/kiosk" replace />;
@@ -408,8 +419,9 @@ function LoginRoute() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8 dark:bg-[#07070a]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(251,146,60,0.14),_transparent_22%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_24%)]" />
-      <section className="relative w-full max-w-md rounded-[28px] border border-slate-200/80 bg-white/95 p-6 text-center shadow-[0_20px_80px_rgba(15,23,42,0.1)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04] sm:p-8">
+      <AppWatermark imageData={watermarkData} />
+      <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(circle_at_top,_rgba(251,146,60,0.14),_transparent_22%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_24%)]" />
+      <section className="relative z-10 w-full max-w-md rounded-[28px] border border-slate-200/80 bg-white/95 p-6 text-center shadow-[0_20px_80px_rgba(15,23,42,0.1)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04] sm:p-8">
         <p className="text-xs uppercase tracking-[0.35em] text-amber-600 dark:text-amber-300">Bienvenido</p>
         <h1 className="mt-3 break-words font-display text-3xl text-slate-950 dark:text-white">Hola, {user.name}</h1>
         <Link

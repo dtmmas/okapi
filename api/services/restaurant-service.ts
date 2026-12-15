@@ -873,14 +873,19 @@ function buildStationOrders(orderRows: Array<any>, station: PreparationStation):
         id: order.id,
         orderId: order.id,
         station,
-        tableCode: order.table?.code ?? undefined,
+        tableCode:
+          order.channel === 'Mostrador' && order.type === 'TAKE_OUT'
+            ? 'PARA LLEVAR'
+            : order.table?.code ?? undefined,
         code: `${prefix}-${order.code}`,
         openedByName: order.openedByName,
         customerName,
         area:
           order.table?.area ??
           (order.channel === 'Mostrador'
-            ? 'Mostrador'
+            ? order.type === 'TAKE_OUT'
+              ? 'Para llevar'
+              : 'Mostrador'
             : order.type === 'DELIVERY'
               ? 'Delivery'
               : order.type === 'TAKE_OUT'
@@ -1051,6 +1056,7 @@ async function buildDatabaseSnapshot(tenantId: number, branchId: number | null, 
     currencyCode,
     currencySymbol,
     logoData: tenantRow?.logoData ?? restaurantSnapshot.brand.logoData ?? null,
+    watermarkData: tenantRow?.watermarkData ?? restaurantSnapshot.brand.watermarkData ?? null,
     kitchenSoundAlerts: tenantRow?.kitchenSoundAlerts ?? restaurantSnapshot.brand.kitchenSoundAlerts ?? true,
     kitchenSmartReminders: tenantRow?.kitchenSmartReminders ?? restaurantSnapshot.brand.kitchenSmartReminders ?? true,
     kitchenAlertStyle: normalizeKitchenAlertStyle(tenantRow?.kitchenAlertStyle ?? restaurantSnapshot.brand.kitchenAlertStyle),
@@ -1153,6 +1159,7 @@ async function buildDatabaseSnapshot(tenantId: number, branchId: number | null, 
     .filter(
       (order) =>
         order.channel === 'Mostrador' &&
+        order.type === 'DINE_IN' &&
         order.status === 'PAID' &&
         !order.holdsTable &&
         !order.tableId &&
@@ -1422,6 +1429,7 @@ export async function getPublicBrand(): Promise<RestaurantSnapshot['brand']> {
           currencyCode: tenant.currencyCode ?? restaurantSnapshot.brand.currencyCode,
           currencySymbol: tenant.currencySymbol ?? restaurantSnapshot.brand.currencySymbol,
           logoData: tenant.logoData ?? null,
+          watermarkData: tenant.watermarkData ?? null,
         };
       }
     }
@@ -1451,6 +1459,7 @@ export async function getBrandForUser(user: SanitizedAuthUser): Promise<Restaura
     currencyCode: tenant.currencyCode ?? restaurantSnapshot.brand.currencyCode,
     currencySymbol: tenant.currencySymbol ?? restaurantSnapshot.brand.currencySymbol,
     logoData: tenant.logoData ?? null,
+    watermarkData: tenant.watermarkData ?? null,
     kitchenSoundAlerts: tenant.kitchenSoundAlerts,
     kitchenSmartReminders: tenant.kitchenSmartReminders,
     kitchenAlertStyle: normalizeKitchenAlertStyle(tenant.kitchenAlertStyle),
@@ -1464,6 +1473,7 @@ export async function updateBrandForUser(
     currencyCode: string;
     currencySymbol: string;
     logoData?: string | null;
+    watermarkData?: string | null;
     address?: string;
     phone?: string;
     slogan?: string;
@@ -1481,6 +1491,13 @@ export async function updateBrandForUser(
   const currencyCode = String(payload.currencyCode ?? '').trim().toUpperCase();
   const currencySymbol = String(payload.currencySymbol ?? '').trim();
   const logoData = typeof payload.logoData === 'string' ? payload.logoData.trim() : '';
+  const watermarkRaw = payload.watermarkData;
+  const watermarkData =
+    watermarkRaw === null
+      ? ''
+      : typeof watermarkRaw === 'string'
+        ? watermarkRaw.trim()
+        : undefined;
 
   if (name.length < 2 || name.length > 70) {
     throw new Error('El nombre del restaurante es inválido.');
@@ -1497,6 +1514,12 @@ export async function updateBrandForUser(
   if (logoData && logoData.length > 2_500_000) {
     throw new Error('El logo es muy grande.');
   }
+  if (watermarkData && !watermarkData.startsWith('data:image/')) {
+    throw new Error('La marca de agua debe ser una imagen válida.');
+  }
+  if (watermarkData && watermarkData.length > 2_500_000) {
+    throw new Error('La imagen de marca de agua es muy grande.');
+  }
 
   const kitchenAlertStyle = normalizeKitchenAlertStyle(payload.kitchenAlertStyle);
 
@@ -1507,6 +1530,7 @@ export async function updateBrandForUser(
       currencyCode,
       currencySymbol,
       logoData: logoData ? logoData : null,
+      ...(watermarkData !== undefined ? { watermarkData: watermarkData ? watermarkData : null } : {}),
       address: payload.address?.trim(),
       stationLayout: payload.stationLayout,
       phone: payload.phone?.trim(),
@@ -1526,6 +1550,7 @@ export async function updateBrandForUser(
     currencyCode: tenant.currencyCode ?? restaurantSnapshot.brand.currencyCode,
     currencySymbol: tenant.currencySymbol ?? restaurantSnapshot.brand.currencySymbol,
     logoData: tenant.logoData ?? null,
+    watermarkData: tenant.watermarkData ?? null,
     kitchenSoundAlerts: tenant.kitchenSoundAlerts,
     kitchenSmartReminders: tenant.kitchenSmartReminders,
     kitchenAlertStyle: normalizeKitchenAlertStyle(tenant.kitchenAlertStyle),
@@ -3346,6 +3371,7 @@ export async function createCounterOrderForUser(
     reference?: string | null;
     proofImage?: string | null;
     payments?: CounterPaymentInput[];
+    serviceType?: 'DINE_IN' | 'TAKE_OUT';
     items: Array<{ productId: number; quantity: number; notes?: string | null }>;
   },
 ) {
@@ -3398,6 +3424,7 @@ export async function createCounterOrderForUser(
       .toFixed(2),
   );
 
+  const serviceType = payload.serviceType === 'TAKE_OUT' ? PrismaOrderType.TAKE_OUT : PrismaOrderType.DINE_IN;
   const code = `ORD-${String(Date.now()).slice(-8)}`;
   const sentItems = payload.items.map((item) => ({
     productId: item.productId,
@@ -3439,7 +3466,7 @@ export async function createCounterOrderForUser(
         createdById: user.id,
         openedByName: user.name,
         code,
-        type: PrismaOrderType.DINE_IN,
+        type: serviceType,
         status: PrismaOrderStatus.PAID,
         total,
         channel: COUNTER_CHANNEL,
@@ -3502,6 +3529,9 @@ export async function assignCounterOrderTableForUser(
     });
     if (!order || order.channel !== COUNTER_CHANNEL || order.status !== PrismaOrderStatus.PAID) {
       throw new Error('Pedido de mostrador no encontrado.');
+    }
+    if (order.type === PrismaOrderType.TAKE_OUT) {
+      throw new Error('Los pedidos para llevar no requieren mesa.');
     }
     if (order.holdsTable || order.tableId) {
       throw new Error('Este pedido ya tiene mesa asignada.');

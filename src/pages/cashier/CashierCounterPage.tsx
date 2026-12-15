@@ -12,6 +12,11 @@ import { receiptItemNote } from '@/lib/printing/receipt-builders';
 import { useConfirmDialog } from '@/hooks/useConfirmDialog';
 import { occupiedTableAddOrderDialog } from '@/lib/pos-table-session';
 import { buildCustomerDisplayFromCartLines, useSunmiCustomerDisplaySync } from '@/lib/sunmi/customer-display';
+import {
+  CounterServiceTypeDialog,
+  counterServiceLabel,
+  type CounterServiceType,
+} from '@/components/CounterServiceTypeDialog';
 import { assignCounterOrderTable, createCounterOrder } from '@/services/api';
 import { useSessionStore } from '@/store/useSessionStore';
 import type { MenuCategory } from '@/types/restaurant';
@@ -93,6 +98,7 @@ export default function CashierCounterPage() {
   const location = useLocation();
   const locationState = (location.state as {
     assignOrderId?: number;
+    counterServiceType?: CounterServiceType;
     counterTableId?: number;
     counterTableCode?: string;
     counterCustomerName?: string;
@@ -102,6 +108,8 @@ export default function CashierCounterPage() {
   const user = useSessionStore((state) => state.user);
   const refreshSnapshot = useSessionStore((state) => state.refreshSnapshot);
   const [step, setStep] = useState<'ORDER' | 'PAY' | 'TABLE'>('ORDER');
+  const [serviceType, setServiceType] = useState<CounterServiceType>('DINE_IN');
+  const [serviceTypeChosen, setServiceTypeChosen] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerName, setCustomerName] = useState('');
@@ -157,18 +165,36 @@ export default function CashierCounterPage() {
   useEffect(() => {
     if (counterBootstrapRef.current) return;
     const tableId = locationState?.counterTableId;
-    if (!tableId) return;
+    const incomingServiceType = locationState?.counterServiceType;
+    if (!tableId && !incomingServiceType) return;
     counterBootstrapRef.current = true;
-    setPreselectedTableId(tableId);
-    setPreselectedTableCode(locationState?.counterTableCode ?? null);
-    const name = locationState?.counterCustomerName?.trim();
-    if (name) {
-      setCustomerName(name);
+    if (incomingServiceType) {
+      setServiceType(incomingServiceType);
+      setServiceTypeChosen(true);
     }
-    setLockCustomerFields(true);
-    setStep('ORDER');
-    navigate(location.pathname, { replace: true, state: null });
+    if (tableId) {
+      setPreselectedTableId(tableId);
+      setPreselectedTableCode(locationState?.counterTableCode ?? null);
+      const name = locationState?.counterCustomerName?.trim();
+      if (name) {
+        setCustomerName(name);
+      }
+      setLockCustomerFields(true);
+      setServiceType('DINE_IN');
+      setServiceTypeChosen(true);
+      setStep('ORDER');
+    }
+    navigate(location.pathname, { replace: true, state: locationState?.assignOrderId ? { assignOrderId: locationState.assignOrderId } : null });
   }, [location.pathname, locationState, navigate]);
+
+  useEffect(() => {
+    if (assignOrderId) {
+      setServiceTypeChosen(true);
+    }
+  }, [assignOrderId]);
+
+  const effectiveServiceType: CounterServiceType =
+    preselectedTableId || lockCustomerFields || assignOrderId ? 'DINE_IN' : serviceType;
 
   const orderByTableCode = useMemo(() => new Map(activeOrders.map((order) => [order.tableCode ?? '', order])), [activeOrders]);
 
@@ -424,7 +450,9 @@ export default function CashierCounterPage() {
     showPaymentsHistory: boolean;
     showPaymentMeta: boolean;
     footerLabel: string;
+    serviceType?: CounterServiceType;
   }): ReceiptDocument {
+    const receiptServiceType = payload.serviceType ?? 'DINE_IN';
     const currentPayment = payload.payments.at(-1);
     const previousPaidAmount = Math.max(0, Number((payload.paidAmount - payload.paymentAmount).toFixed(2)));
     const sections: ReceiptSection[] = [];
@@ -469,7 +497,11 @@ export default function CashierCounterPage() {
       metadata: [
         { label: 'Abrió el pedido', value: user?.name ?? 'Sin registrar' },
         ...(payload.paymentAmount > 0 ? [{ label: 'Cobró', value: currentPayment?.collectedByName ?? user?.name ?? 'Sin registrar' }] : []),
-        { label: 'Mesa', value: 'Mostrador' },
+        { label: 'Servicio', value: counterServiceLabel(receiptServiceType) },
+        {
+          label: receiptServiceType === 'TAKE_OUT' ? 'Ubicación' : 'Mesa',
+          value: receiptServiceType === 'TAKE_OUT' ? 'Para llevar (sin mesa)' : 'Mostrador',
+        },
         { label: 'Cliente', value: payload.customerName },
         { label: 'Cuenta', value: payload.orderCode },
       ],
@@ -508,6 +540,7 @@ export default function CashierCounterPage() {
       const created = await createCounterOrder({
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
+        serviceType: effectiveServiceType,
         payments: payments.map((payment) => ({
           method: payment.method,
           amount: payment.amount,
@@ -538,6 +571,7 @@ export default function CashierCounterPage() {
             showPaymentsHistory: false,
             showPaymentMeta: true,
             footerLabel: 'CUENTA LIQUIDADA',
+            serviceType: effectiveServiceType,
           }));
           if (window.confirm('Cuenta liquidada. Deseas imprimir la liquidacion final detallada con todos los abonos registrados?')) {
             await printReceipt(buildCounterReceipt({
@@ -553,6 +587,7 @@ export default function CashierCounterPage() {
               showPaymentsHistory: true,
               showPaymentMeta: true,
               footerLabel: 'LIQUIDACION FINAL REGISTRADA',
+              serviceType: effectiveServiceType,
             }));
           }
         } else {
@@ -564,6 +599,16 @@ export default function CashierCounterPage() {
       }
       setPaidOrder(settled);
       setRegisteredPayments([]);
+      if (effectiveServiceType === 'TAKE_OUT') {
+        setCart([]);
+        setPaidOrder(null);
+        setCustomerName('');
+        setCustomerPhone('');
+        setStep('ORDER');
+        await refreshSnapshot();
+        navigate('/cashier/mesas', { replace: true });
+        return;
+      }
       if (preselectedTableId) {
         const targetTable = tables.find((table) => table.id === preselectedTableId);
         const shared = Boolean(targetTable?.counterHold || lockCustomerFields);
@@ -666,6 +711,7 @@ export default function CashierCounterPage() {
           showPaymentsHistory: true,
           showPaymentMeta: true,
           footerLabel: 'ABONO REGISTRADO',
+          serviceType: effectiveServiceType,
         }));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'No fue posible imprimir el abono.');
@@ -692,6 +738,7 @@ export default function CashierCounterPage() {
         showPaymentsHistory: receiptPayments.length > 0,
         showPaymentMeta: receiptPayments.length > 0,
         footerLabel: pendingAmount > 0 ? 'PRECUENTA INFORMATIVA' : 'LIQUIDACION FINAL REGISTRADA',
+        serviceType: effectiveServiceType,
       }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No fue posible imprimir.');
@@ -764,7 +811,9 @@ export default function CashierCounterPage() {
             <p className="text-xs uppercase tracking-[0.35em] text-slate-500 dark:text-zinc-500">Mostrador</p>
             <h1 className="mt-3 font-display text-3xl text-slate-950 dark:text-white sm:text-4xl lg:text-5xl">Menú</h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400 sm:text-base">
-              {step === 'TABLE' ? 'Elige el área y la mesa.' : 'Elige la sección, la categoría y el producto. El cobro es el paso siguiente.'}
+              {step === 'TABLE'
+                ? 'Elige el área y la mesa para consumir aquí.'
+                : `Servicio: ${counterServiceLabel(effectiveServiceType)}. Elige productos y luego cobra.`}
             </p>
           </div>
           <div className="flex gap-2">
@@ -825,6 +874,24 @@ export default function CashierCounterPage() {
           <aside className="flex flex-col gap-4 lg:h-full lg:min-h-0 lg:overflow-hidden">
             <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.03] dark:shadow-none sm:p-5">
               <p className="text-xs uppercase tracking-[0.35em] text-slate-500 dark:text-zinc-500">Cliente</p>
+              {!preselectedTableId && !lockCustomerFields && !assignOrderId ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <p className="rounded-2xl border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-950 dark:text-amber-100">
+                    {counterServiceLabel(effectiveServiceType)}
+                  </p>
+                  {!cart.length ? (
+                    <button
+                      type="button"
+                      onClick={() => setServiceTypeChosen(false)}
+                      className="text-sm font-semibold text-slate-600 underline-offset-2 hover:underline dark:text-zinc-400"
+                    >
+                      Cambiar
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500 dark:text-zinc-500">Consumir aquí (mesa asignada después del cobro).</p>
+              )}
               {lockCustomerFields && preselectedTableCode ? (
                 <p className="mt-3 rounded-2xl border border-amber-300/40 bg-amber-300/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
                   Mesa <span className="font-semibold">{preselectedTableCode}</span>
@@ -1155,6 +1222,14 @@ export default function CashierCounterPage() {
           </div>
         </div>
       ) : null}
+      <CounterServiceTypeDialog
+        open={step === 'ORDER' && !serviceTypeChosen && !assignOrderId}
+        onClose={() => navigate('/cashier/mesas')}
+        onChoose={(type) => {
+          setServiceType(type);
+          setServiceTypeChosen(true);
+        }}
+      />
       {confirmDialog}
     </div>
   );

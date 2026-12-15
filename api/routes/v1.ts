@@ -418,6 +418,7 @@ router.put('/settings/brand', requireAuth, requirePermissions(['SETTINGS_MANAGE'
       slogan: z.string().trim().max(160).optional(),
       stationLayout: z.enum(layouts).optional(),
       logoData: z.string().nullable().optional(),
+      watermarkData: z.string().nullable().optional(),
       kitchenSoundAlerts: z.boolean().optional(),
       kitchenSmartReminders: z.boolean().optional(),
       kitchenAlertStyle: z.enum(['chime', 'voice', 'both']).optional(),
@@ -538,6 +539,7 @@ router.post('/orders/counter', requireAuth, requirePermissions(['CASH_MANAGE']),
       reference: z.string().max(120).nullable().optional(),
       proofImage: z.string().nullable().optional(),
       payments: z.array(paymentSchema).min(1).max(30).optional(),
+      serviceType: z.enum(['DINE_IN', 'TAKE_OUT']).optional(),
       items: z.array(z.object({
         productId: z.number().int().positive(),
         quantity: z.number().int().positive().max(999),
@@ -567,6 +569,7 @@ router.post('/orders/counter', requireAuth, requirePermissions(['CASH_MANAGE']),
       reference: body.reference ?? null,
       proofImage: body.proofImage ?? null,
       payments,
+      serviceType: body.serviceType,
       items: body.items.flatMap((item) => (
         item.productId && item.quantity
           ? [{ productId: item.productId, quantity: item.quantity, notes: item.notes }]

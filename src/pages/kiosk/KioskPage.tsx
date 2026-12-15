@@ -16,6 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppIcon } from '@/components/AppIcon';
+import { AppWatermark } from '@/components/AppWatermark';
 import { ActiveUserLabel } from '@/components/ActiveUserLabel';
 import { TableCapacity } from '@/components/TableCapacity';
 import { TableCardMark } from '@/components/TableCardMark';
@@ -922,7 +923,8 @@ export default function KioskPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#07070a] dark:text-white portrait:[&_button]:min-h-12 portrait:[&_button]:min-w-12 portrait:[&_button]:touch-manipulation portrait:[&>div.fixed>div]:max-h-full portrait:[&>div.fixed>div]:overflow-y-auto">
+    <div className="relative min-h-screen bg-slate-50 text-slate-900 dark:bg-[#07070a] dark:text-white portrait:[&_button]:min-h-12 portrait:[&_button]:min-w-12 portrait:[&_button]:touch-manipulation portrait:[&>div.fixed>div]:max-h-full portrait:[&>div.fixed>div]:overflow-y-auto">
+      <AppWatermark imageData={snapshot?.brand.watermarkData} />
       {welcomeScreen ? (
         <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-6">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.18),_transparent_28%),radial-gradient(circle_at_bottom,_rgba(249,115,22,0.10),_transparent_24%)]" />

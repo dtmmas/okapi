@@ -36,6 +36,7 @@ export default function SettingsPage() {
   const [currencyCode, setCurrencyCode] = useState('GTQ');
   const [currencySymbol, setCurrencySymbol] = useState('Q');
   const [logoData, setLogoData] = useState<string | null>(null);
+  const [watermarkData, setWatermarkData] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +105,7 @@ export default function SettingsPage() {
         setCurrencyCode(brand.currencyCode);
         setCurrencySymbol(brand.currencySymbol);
         setLogoData(brand.logoData ?? null);
+        setWatermarkData(brand.watermarkData ?? null);
         setKitchenSoundAlerts(brand.kitchenSoundAlerts ?? true);
         setKitchenSmartReminders(brand.kitchenSmartReminders ?? true);
         setKitchenAlertStyle(brand.kitchenAlertStyle ?? 'both');
@@ -351,6 +353,7 @@ export default function SettingsPage() {
         currencyCode,
         currencySymbol,
         logoData,
+        watermarkData,
         kitchenSoundAlerts,
         kitchenSmartReminders,
         kitchenAlertStyle,
@@ -576,6 +579,59 @@ export default function SettingsPage() {
                     className="w-full border-t border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
                   >
                     Quitar logo
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            <div>
+              <p className="text-sm text-slate-600 dark:text-zinc-400">Marca de agua (fondo del sistema)</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-zinc-500">Imagen semitransparente centrada en login, panel y pantallas operativas.</p>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null;
+                  setError(null);
+                  setSuccess(null);
+                  if (!file) {
+                    return;
+                  }
+                  if (!file.type.startsWith('image/')) {
+                    setError('La marca de agua debe ser una imagen.');
+                    return;
+                  }
+                  if (file.size > 1_800_000) {
+                    setError('La imagen es muy grande. Usa un archivo mas liviano.');
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const value = typeof reader.result === 'string' ? reader.result : null;
+                    setWatermarkData(value);
+                  };
+                  reader.onerror = () => {
+                    setError('No fue posible leer la imagen.');
+                  };
+                  reader.readAsDataURL(file);
+                }}
+                className="mt-3 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 file:mr-4 file:rounded-xl file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-black/30 dark:text-white dark:file:bg-white/[0.06] dark:file:text-white dark:hover:bg-white/[0.04]"
+              />
+
+              {watermarkData ? (
+                <div className="mt-4 overflow-hidden rounded-[24px] border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-black/20">
+                  <div className="relative flex items-center justify-center px-5 py-8">
+                    <div
+                      className="pointer-events-none h-32 w-full max-w-xs bg-center bg-no-repeat opacity-30"
+                      style={{ backgroundImage: `url(${JSON.stringify(watermarkData)})`, backgroundSize: 'contain' }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setWatermarkData(null)}
+                    className="w-full border-t border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:bg-white/[0.06]"
+                  >
+                    Quitar marca de agua
                   </button>
                 </div>
               ) : null}

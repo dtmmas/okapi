@@ -1,27 +1,77 @@
 import { Banknote, UtensilsCrossed, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
+import { CounterServiceTypeDialog, type CounterServiceType } from '@/components/CounterServiceTypeDialog';
+
+type DialogPhase = 'service' | 'channel';
 
 type NewOrderModeDialogProps = {
   open: boolean;
   tableCode?: string | null;
+  skipServiceStep?: boolean;
   onClose: () => void;
-  onChooseCounter: () => void;
+  onChooseCounter: (serviceType: CounterServiceType) => void;
   onChooseTable: () => void;
   canCounterOrder: boolean;
   canTableOrder: boolean;
 };
 
+function initialPhase(skipServiceStep: boolean, canCounterOrder: boolean, canTableOrder: boolean): DialogPhase {
+  if (skipServiceStep && canCounterOrder && canTableOrder) {
+    return 'channel';
+  }
+  return 'service';
+}
+
 export function NewOrderModeDialog({
   open,
   tableCode,
+  skipServiceStep = false,
   onClose,
   onChooseCounter,
   onChooseTable,
   canCounterOrder,
   canTableOrder,
 }: NewOrderModeDialogProps) {
+  const [phase, setPhase] = useState<DialogPhase>(() => initialPhase(skipServiceStep, canCounterOrder, canTableOrder));
+
+  useEffect(() => {
+    if (open) {
+      setPhase(initialPhase(skipServiceStep, canCounterOrder, canTableOrder));
+    }
+  }, [canCounterOrder, canTableOrder, open, skipServiceStep]);
+
+  const serviceSubtitle = useMemo(() => {
+    if (canTableOrder && canCounterOrder) {
+      return 'Si comerá aquí, después elegirás mostrador o pedido en mesa.';
+    }
+    return 'Elige cómo se servirá el pedido en mostrador.';
+  }, [canCounterOrder, canTableOrder]);
+
+  function handleServiceChoose(type: CounterServiceType) {
+    if (type === 'TAKE_OUT') {
+      onChooseCounter('TAKE_OUT');
+      return;
+    }
+    if (canCounterOrder && canTableOrder) {
+      setPhase('channel');
+      return;
+    }
+    if (canCounterOrder) {
+      onChooseCounter('DINE_IN');
+      return;
+    }
+    onChooseTable();
+  }
+
   if (!open) {
     return null;
+  }
+
+  if (phase === 'service') {
+    return (
+      <CounterServiceTypeDialog open onClose={onClose} onChoose={handleServiceChoose} subtitle={serviceSubtitle} />
+    );
   }
 
   return (
@@ -29,7 +79,7 @@ export function NewOrderModeDialog({
       <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-xl dark:border-white/10 dark:bg-[#0b0b10]">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-[0.28em] text-slate-500 dark:text-zinc-500">Nuevo pedido</p>
+            <p className="text-xs uppercase tracking-[0.28em] text-slate-500 dark:text-zinc-500">Comer aquí</p>
             <h2 className="mt-1 font-display text-2xl text-slate-950 dark:text-white">¿Cómo tomarás el pedido?</h2>
             {tableCode ? (
               <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
@@ -42,11 +92,20 @@ export function NewOrderModeDialog({
           </button>
         </div>
         <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">Elige mostrador (cobro en caja) o pedido en mesa (cuenta del mesero).</p>
+        {!skipServiceStep ? (
+          <button
+            type="button"
+            onClick={() => setPhase('service')}
+            className="mt-3 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline dark:text-zinc-400"
+          >
+            Volver: comer aquí o para llevar
+          </button>
+        ) : null}
         <div className="mt-4 grid gap-3">
           {canCounterOrder ? (
             <button
               type="button"
-              onClick={onChooseCounter}
+              onClick={() => onChooseCounter('DINE_IN')}
               className="flex items-center gap-3 rounded-2xl border border-amber-300/40 bg-amber-300/15 px-4 py-3 text-left transition hover:bg-amber-300/20"
             >
               <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-amber-400/30 bg-white dark:bg-black/20">

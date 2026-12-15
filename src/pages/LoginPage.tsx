@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { AppIcon } from '@/components/AppIcon';
+import { AppWatermark } from '@/components/AppWatermark';
 import { applyBrowserBrand } from '@/lib/browser-brand';
 import { useSessionStore } from '@/store/useSessionStore';
 import { getDemoAccounts, getPublicBrand, type DemoAccountHint } from '@/services/api';
@@ -18,6 +19,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [brandName, setBrandName] = useState('Restaurante');
   const [logoData, setLogoData] = useState<string | null>(null);
+  const [watermarkData, setWatermarkData] = useState<string | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [demoAccounts, setDemoAccounts] = useState<DemoAccountHint[]>([]);
 
@@ -27,6 +29,7 @@ export default function LoginPage() {
         setBackendOnline(true);
         setBrandName(brand.name);
         setLogoData(brand.logoData ?? null);
+        setWatermarkData(brand.watermarkData ?? null);
       })
       .catch(() => {
         setBackendOnline(false);
@@ -53,8 +56,9 @@ export default function LoginPage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8 text-slate-900 dark:bg-[#07070a] dark:text-white">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(251,146,60,0.14),_transparent_22%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_24%)]" />
-      <section className="relative w-full max-w-md rounded-[28px] border border-slate-200/80 bg-white/95 p-6 shadow-[0_20px_80px_rgba(15,23,42,0.1)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04] dark:shadow-[0_20px_80px_rgba(0,0,0,0.4)] sm:p-7">
+      <AppWatermark imageData={watermarkData} />
+      <div className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(circle_at_top,_rgba(251,146,60,0.14),_transparent_22%),radial-gradient(circle_at_bottom_right,_rgba(244,63,94,0.12),_transparent_24%)]" />
+      <section className="relative z-10 w-full max-w-md rounded-[28px] border border-slate-200/80 bg-white/95 p-6 shadow-[0_20px_80px_rgba(15,23,42,0.1)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04] dark:shadow-[0_20px_80px_rgba(0,0,0,0.4)] sm:p-7">
         <div className="flex items-center gap-3">
           {logoData ? (
             <img src={logoData} alt={brandName} className="h-10 w-10 shrink-0 rounded-xl bg-slate-100 object-contain dark:bg-black/30" />
